@@ -1,0 +1,1 @@
+export default function renderAcademy(rootElement) { rootElement.innerHTML = '<section class="page"><header class="page-header"><div><p class="eyebrow">Aprendizagem</p><h1>Academia médica</h1></div></header><article class="card panel"><p>Módulos académicos e trilhas de estudo.</p></article></section>'; }

@@ -1,0 +1,87 @@
+import { appStore } from '../../stores/application/appStore.js';
+import { themeStore } from '../../stores/theme/themeStore.js';
+
+const icons = {
+  dashboard: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13h6V4H4v9Zm10 7h6v-9h-6v9ZM4 20h6v-3H4v3Zm10-16v5h6V4h-6Z"/></svg>',
+  assistant: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4L12 2Z"/></svg>',
+  agents: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8"/><path d="M12 4v16M4 12h16"/></svg>',
+  laboratory: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3v6l-5 9c-.8 1.5.2 3 2 3h12c1.8 0 2.8-1.5 2-3l-5-9V3M7 15h10M8 3h8"/></svg>',
+  library: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM8 4v16M12 4v16M16 4v16"/></svg>',
+  academy: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9l9-5 9 5-9 5-9-5Zm4 3v5c3 2 7 2 10 0v-5"/></svg>',
+  research: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5M8 10.5h5M10.5 8v5"/></svg>',
+  progress: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>',
+  history: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg>',
+  integrations: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="19" cy="5" r="2"/><circle cx="19" cy="19" r="2"/><path d="M7 12h4l4-7h2M11 12l4 7h2"/></svg>',
+  settings: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg>',
+};
+
+export const navigationItems = [
+  { path: '/dashboard', label: 'Início', short: 'Início', icon: icons.dashboard },
+  { path: '/assistant', label: 'Assistente', short: 'Assistente', icon: icons.assistant },
+  { path: '/agents', label: 'Agentes', short: 'Agentes', icon: icons.agents },
+  { path: '/laboratory', label: 'Laboratório', short: 'Lab', icon: icons.laboratory },
+  { path: '/library', label: 'Biblioteca', short: 'Biblioteca', icon: icons.library },
+  { path: '/academy', label: 'Academia', short: 'Academia', icon: icons.academy },
+  { path: '/research', label: 'Investigação', short: 'Pesquisa', icon: icons.research },
+  { path: '/progress', label: 'Progresso', short: 'Progresso', icon: icons.progress },
+  { path: '/history', label: 'Histórico', short: 'Histórico', icon: icons.history },
+  { path: '/integrations', label: 'Integrações', short: 'Mais', icon: icons.integrations },
+  { path: '/settings', label: 'Definições', short: 'Definições', icon: icons.settings },
+];
+
+export function renderNavigation(rootElement, router, currentPath) {
+  const primaryMobilePaths = ['/dashboard', '/assistant', '/agents', '/laboratory', '/library'];
+  const primaryMobileItems = navigationItems.filter((item) => primaryMobilePaths.includes(item.path));
+  const secondaryMobileItems = navigationItems.filter((item) => !primaryMobilePaths.includes(item.path));
+
+  rootElement.innerHTML = `
+    <aside class="app-sidebar" aria-label="Navegação principal">
+      <button class="sidebar-toggle" type="button" aria-label="Alternar barra lateral">‹</button>
+      <a class="brand" href="/dashboard" data-route="/dashboard"><span class="brand-mark">C</span><span class="brand-name">CRIZA</span></a>
+      <nav class="sidebar-nav">
+        ${navigationItems.map((item) => `<a class="nav-item ${currentPath === item.path ? 'is-active' : ''}" href="${item.path}" data-route="${item.path}" title="${item.label}"><span class="nav-icon">${item.icon}</span><span class="nav-label">${item.label}</span></a>`).join('')}
+      </nav>
+      <div class="theme-picker" aria-label="Selecionar tema"><button type="button" data-theme-choice="light" title="Tema claro" aria-label="Tema claro">☀</button><button type="button" data-theme-choice="dark" title="Tema escuro" aria-label="Tema escuro">☾</button><button type="button" data-theme-choice="system" title="Tema do sistema" aria-label="Tema do sistema">◐</button></div>
+    </aside>
+    <nav class="mobile-nav" aria-label="Navegação móvel">
+      ${primaryMobileItems.map((item) => `<a href="${item.path}" data-route="${item.path}" class="${currentPath === item.path ? 'is-active' : ''}"><span>${item.icon}</span><small>${item.short}</small></a>`).join('')}
+      <button type="button" class="more-button" aria-expanded="false" aria-controls="mobile-more"><span>${icons.integrations}</span><small>Mais</small></button>
+    </nav>
+    <div class="mobile-drawer" id="mobile-more" aria-hidden="true">
+      ${secondaryMobileItems.map((item) => `<a href="${item.path}" data-route="${item.path}"><span>${item.icon}</span>${item.label}</a>`).join('')}
+      <div class="theme-picker mobile-theme-picker" aria-label="Selecionar tema"><button type="button" data-theme-choice="light">Claro</button><button type="button" data-theme-choice="dark">Escuro</button><button type="button" data-theme-choice="system">Sistema</button></div>
+    </div>`;
+
+  rootElement.querySelectorAll('[data-route]').forEach((link) => link.addEventListener('click', (event) => { event.preventDefault(); router.navigate(link.dataset.route); }));
+  rootElement.querySelector('.sidebar-toggle')?.addEventListener('click', () => appStore.toggleSidebar());
+
+  const syncThemeButtons = () => {
+    const preference = themeStore.getState().preference;
+    rootElement.querySelectorAll('[data-theme-choice]').forEach((button) => {
+      const selected = button.dataset.themeChoice === preference;
+      button.classList.toggle('is-active', selected);
+      button.setAttribute('aria-pressed', String(selected));
+    });
+  };
+  rootElement.querySelectorAll('[data-theme-choice]').forEach((button) => button.addEventListener('click', () => {
+    themeStore.setPreference(button.dataset.themeChoice);
+    themeStore.initialize();
+    syncThemeButtons();
+  }));
+  syncThemeButtons();
+
+  const moreButton = rootElement.querySelector('.more-button');
+  const drawer = rootElement.querySelector('.mobile-drawer');
+  moreButton?.addEventListener('click', () => {
+    const open = drawer.classList.toggle('is-open');
+    drawer.setAttribute('aria-hidden', String(!open));
+    moreButton.setAttribute('aria-expanded', String(open));
+  });
+  drawer.querySelectorAll('[data-route]').forEach((link) => link.addEventListener('click', () => {
+    drawer.classList.remove('is-open');
+    drawer.setAttribute('aria-hidden', 'true');
+    moreButton?.setAttribute('aria-expanded', 'false');
+  }));
+}
+
+export function applyNavigationState(sidebarElement) { if (sidebarElement) sidebarElement.classList.toggle('is-collapsed', appStore.getState().sidebarCollapsed); }

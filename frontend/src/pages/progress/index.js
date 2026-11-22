@@ -1,0 +1,1 @@
+export default function renderProgress(rootElement) { rootElement.innerHTML = '<section class="page"><header class="page-header"><div><p class="eyebrow">Desenvolvimento</p><h1>Meu progresso</h1></div></header><article class="card panel"><p>Resumo de progresso académico.</p></article></section>'; }
