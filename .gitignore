@@ -67,3 +67,15 @@ backend/storage/voices/*
 # CRIZA local knowledge storage
 backend/storage/knowledge/*
 !backend/storage/knowledge/.gitkeep
+
+# CRIZA RAG local store (runtime, regenerated automatically)
+backend/data/
+
+# Blender source files (large raw assets)
+*.blend
+*.blend1
+
+# Raw anatomy source archives (large binaries)
+resources/z-anatomy/original/
+resources/z-anatomy/extracted/*.zip
+resources/z-anatomy/extracted/*.7z

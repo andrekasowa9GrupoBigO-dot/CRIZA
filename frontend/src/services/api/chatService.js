@@ -1,7 +1,7 @@
 import { apiRequest, API_URL } from './apiClient.js';
 import { conversationStore } from '../../stores/conversation/conversationStore.js';
 
-export function sendChatMessage(message, conversationId = 'default', historyOverride = null) {
+export function sendChatMessage(message, conversationId = 'default', historyOverride = null, timeoutMs = undefined) {
   const history = historyOverride || conversationStore.getState().messages.slice(-10).map((item) => ({
     role: item.role,
     content: item.content,
@@ -10,6 +10,7 @@ export function sendChatMessage(message, conversationId = 'default', historyOver
   return apiRequest('/api/chat/message', {
     method: 'POST',
     body: JSON.stringify({ conversation_id: conversationId, message, history }),
+    timeoutMs,
   });
 }
 

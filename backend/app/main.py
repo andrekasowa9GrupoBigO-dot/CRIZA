@@ -2,6 +2,9 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.v1.__init__ import routers
+from app.api.multiagent import router as multiagent_router
+from app.api.training import router as training_router
+from app.api.ws_agents import router as ws_agents_router
 from app.core.config import settings
 
 
@@ -28,6 +31,10 @@ app.add_middleware(
 
 for router in routers:
     app.include_router(router)
+
+app.include_router(multiagent_router)
+app.include_router(training_router)
+app.include_router(ws_agents_router)
 
 
 @app.get("/", tags=["root"])

@@ -58,7 +58,7 @@ class ModelGateway:
         )
 
         if provider == "gemini" and settings.gemini_api_key:
-            return await self._generate_gemini(system_prompt, message, history)
+            return await self._generate_gemini(system_prompt, message, history, agent_name)
         if provider in {"openai", "groq"}:
             api_key = settings.groq_api_key if provider == "groq" else settings.openai_api_key
             if api_key:
@@ -76,7 +76,7 @@ class ModelGateway:
 
         return self._generate_dynamic_fallback(message, agent_name)
 
-    async def _generate_gemini(self, system_prompt: str, message: str, history: list[dict] | None) -> str:
+    async def _generate_gemini(self, system_prompt: str, message: str, history: list[dict] | None, agent_name: str = "Medical Tutor") -> str:
         contents = []
         for item in history or []:
             role = "model" if item.get("role") == "assistant" else "user"
@@ -86,37 +86,41 @@ class ModelGateway:
         payload = {
             "systemInstruction": {"parts": [{"text": system_prompt}]},
             "contents": contents,
-            "generationConfig": {"temperature": 0.72, "topP": 0.92, "maxOutputTokens": 900},
+            "generationConfig": {
+                "temperature": 0.72,
+                "topP": 0.92,
+                "maxOutputTokens": settings.gemini_max_output_tokens,
+                "thinkingConfig": {"thinkingBudget": settings.gemini_thinking_budget},
+            },
         }
 
-        async with httpx.AsyncClient(timeout=45.0) as client:
-            configured = settings.gemini_model or "gemini-2.5-flash"
-            models = [configured]
-            first_response = None
-            for model in dict.fromkeys(models):
+        async with httpx.AsyncClient(timeout=60.0) as client:
+            configured = settings.gemini_model or "gemini-3.5-flash"
+            candidates_models = list(dict.fromkeys([configured, "gemini-3.5-flash", "gemini-flash-latest"]))
+            for model in candidates_models:
                 url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
                 try:
                     response = await client.post(url, params={"key": settings.gemini_api_key}, json=payload)
                     if response.status_code == 404:
-                        first_response = response
-                        logger.warning("CRIZA Gemini model %s unavailable (404); discovering active Flash model", model)
                         discovered = await self._discover_gemini_model(client)
-                        if discovered != model:
-                            url = f"https://generativelanguage.googleapis.com/v1beta/models/{discovered}:generateContent"
-                            response = await client.post(url, params={"key": settings.gemini_api_key}, json=payload)
+                        if discovered and discovered not in candidates_models:
+                            candidates_models.append(discovered)
+                        logger.warning("CRIZA Gemini model %s unavailable (404)", model)
+                        continue
                     if response.status_code >= 400:
                         logger.error("CRIZA Gemini HTTP %s: %s", response.status_code, response.text)
                         continue
                     data = response.json()
-                    candidates = data.get("candidates") or []
-                    if candidates:
-                        parts = candidates[0].get("content", {}).get("parts", [])
-                        if parts:
-                            return str(parts[0].get("text", "")).strip()
+                    for candidate in data.get("candidates") or []:
+                        for part in candidate.get("content", {}).get("parts", []):
+                            text = str(part.get("text", "")).strip()
+                            if text:
+                                return text
+                    logger.warning("CRIZA Gemini model %s returned no text (finishReason=%s)", model, (data.get("candidates") or [{}])[0].get("finishReason"))
                 except httpx.HTTPError as error:
                     logger.error("CRIZA Gemini network error: %s", error)
 
-        return "Não consegui obter uma resposta do modelo neste momento. Tente novamente dentro de alguns instantes."
+        return self._generate_dynamic_fallback(message, agent_name)
 
     async def generate_with_image(self, prompt: str, image_base64: str, mime_type: str, system_instruction: str) -> str:
         payload = {

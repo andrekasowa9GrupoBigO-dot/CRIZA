@@ -22,6 +22,7 @@ export class NativeRouter {
 
   async render(pathname = window.location.pathname) {
     const path = this.normalizePath(pathname);
+    if (path !== pathname) history.replaceState({}, '', path);
     this.currentPath = path;
     const route = routes[path];
 
@@ -55,6 +56,7 @@ export class NativeRouter {
         renderMainLayout(this.rootElement, this, pageRoot);
       }
     } catch (error) {
+      console.error('[Router] Falha ao carregar a vista:', route.title, error);
       this.rootElement.innerHTML = `
         <main class="container p-8">
           <section class="card p-8">

@@ -20,6 +20,7 @@ class VoiceStore extends Store {
       micStatus: 'MUTED',
       wakeWordEnabled: false,
       ttsEnabled: true,
+      voiceLocale: 'pt-PT',
       voiceProfileId: null,
       voiceProfileName: 'Voz do sistema',
       voiceFallbackNotice: '',
@@ -50,6 +51,11 @@ class VoiceStore extends Store {
 
   setTtsEnabled(enabled) {
     this.setState({ ttsEnabled: Boolean(enabled) });
+  }
+
+  setVoiceLocale(locale) {
+    const valid = ['pt-PT', 'pt-BR', 'pt-AO', 'pt'].includes(locale) ? locale : 'pt-PT';
+    this.setState({ voiceLocale: valid });
   }
 
   setVoiceProfile(profile = null) {

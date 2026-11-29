@@ -4,25 +4,19 @@ import { voiceEngine } from '../../services/voice/voiceEngine.js';
 export function renderVoiceCore(rootElement) {
   rootElement.innerHTML = `
     <section class="voice-hud" data-state="IDLE">
-      <canvas class="voice-canvas" aria-label="Núcleo holográfico JARVIS"></canvas>
-      <div class="hud-axis"></div>
-      <div class="hud-tl hud-panel"><b>● CRIZA // ACTIVE</b><span>CONVERSATIONAL INTERFACE</span><small>VOICE LINK ENGAGED</small></div>
-      <div class="hud-tm"><span>AGENT ACTIVE</span><b>MEDICAL TUTOR</b></div>
-      <div class="hud-tr hud-panel"><time data-hud-clock>00:00:00</time><div class="voice-toggle-row"><button type="button" data-wake-toggle>WAKE OFF</button><button type="button" data-tts-toggle>TTS ON</button><button type="button" data-toggle-chat>CHAT</button></div></div>
-      <div class="hud-bl hud-panel"><b>LINK STATUS: SECURE</b><div class="signal-bars"><i></i><i></i><i></i><i></i><i></i></div><span>LATENCY: 12.4 MS</span><small>CORE SYSTEMS: NOMINAL</small></div>
-      <div class="hud-br hud-panel"><b>AUDIO INPUT</b><span data-audio-status>MUTED</span></div>
-      <div class="voice-transcript" data-voice-transcript aria-live="polite"></div>
+      <canvas class="voice-canvas" aria-label="Núcleo holográfico CRIZA"></canvas>
+      <header class="hud-topbar">
+        <div class="hud-tl hud-panel"><b>● CRIZA // ONLINE</b></div>
+        <div class="hud-tm"><span>AGENT ACTIVE</span><b>MEDICAL TUTOR</b></div>
+        <div class="hud-tr hud-panel"><time data-hud-clock>00:00:00</time><div class="voice-toggle-row"><button type="button" data-wake-toggle>WAKE OFF</button><button type="button" data-tts-toggle>TTS ON</button><button type="button" class="is-active" data-toggle-chat>Ocultar Chat</button></div></div>
+      </header>
       <div class="voice-controls">
-        <div class="state-pills">${Object.entries(VoiceStates).map(([label, value]) => `<button type="button" data-voice-state="${value}">${label}</button>`).join('')}</div>
         <button type="button" class="mic-button" aria-label="Alternar captura de voz"><svg viewBox="0 0 24 24"><rect x="8" y="3" width="8" height="12" rx="4"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6"/></svg></button>
-        <span class="current-state" data-voice-status>IDLE</span>
       </div>
     </section>`;
 
   const canvas = rootElement.querySelector('.voice-canvas');
   const hud = rootElement.querySelector('.voice-hud');
-  const status = rootElement.querySelector('[data-voice-status]');
-  const audioStatus = rootElement.querySelector('[data-audio-status]');
   const ctx = canvas.getContext('2d');
   let width = 0, height = 0, frame = 0, currentState = VoiceStates.IDLE;
   let stars = [], particles = [], observer;
@@ -106,13 +100,6 @@ export function renderVoiceCore(rootElement) {
     const state = stateValue.status;
     currentState = state;
     hud.dataset.state = state;
-    status.textContent = state;
-
-    const micStatus = voiceStore.getState().micStatus;
-    audioStatus.textContent = micStatus;
-
-    const transcript = rootElement.querySelector('[data-voice-transcript]');
-    transcript.textContent = voiceStore.getState().transcript || '';
 
     const wakeButton = rootElement.querySelector('[data-wake-toggle]');
     wakeButton.textContent = voiceStore.getState().wakeWordEnabled ? 'WAKE ON' : 'WAKE OFF';
@@ -122,8 +109,6 @@ export function renderVoiceCore(rootElement) {
     ttsButton.textContent = voiceStore.getState().ttsEnabled ? 'TTS ON' : 'TTS OFF';
     ttsButton.classList.toggle('is-active', voiceStore.getState().ttsEnabled);
   }
-
-  rootElement.querySelectorAll('[data-voice-state]').forEach((button) => button.addEventListener('click', () => voiceStore.setStatus(button.dataset.voiceState)));
 
   rootElement.querySelector('.mic-button').addEventListener('click', () => {
     if (voiceStore.getState().status === VoiceStates.SPEAKING) {
@@ -143,11 +128,20 @@ export function renderVoiceCore(rootElement) {
     voiceStore.setTtsEnabled(!voiceStore.getState().ttsEnabled);
   });
 
-  rootElement.querySelector('[data-toggle-chat]').addEventListener('click', () => rootElement.closest('.assistant-page')?.querySelector('.chat-panel')?.classList.toggle('is-drawer-open'));
+  const chatToggle = rootElement.querySelector('[data-toggle-chat]');
+  const hudEvents = new AbortController();
+  chatToggle.addEventListener('click', () => {
+    window.dispatchEvent(new CustomEvent('criza:assistant-chat-toggle'));
+  });
+  window.addEventListener('criza:assistant-chat-state', (event) => {
+    const open = Boolean(event.detail?.open);
+    chatToggle.textContent = open ? 'Ocultar Chat' : 'Abrir Chat de Texto';
+    chatToggle.classList.toggle('is-active', open);
+  }, { signal: hudEvents.signal });
 
   const clock=rootElement.querySelector('[data-hud-clock]');
-  setInterval(()=>{clock.textContent=new Date().toLocaleTimeString('pt-PT',{hour12:false})},1000);
-  voiceStore.subscribe(updateVoice);updateVoice(voiceStore.getState());
+  const clockTimer=setInterval(()=>{clock.textContent=new Date().toLocaleTimeString('pt-PT',{hour12:false})},1000);
+  const unsubscribeVoice=voiceStore.subscribe(updateVoice);updateVoice(voiceStore.getState());
   resize();observer=new ResizeObserver(resize);observer.observe(canvas);frame=requestAnimationFrame(draw);
 
   canvas.addEventListener('click', () => {
@@ -160,5 +154,5 @@ export function renderVoiceCore(rootElement) {
     }
   });
 
-  return ()=>{cancelAnimationFrame(frame);observer?.disconnect()};
+  return ()=>{cancelAnimationFrame(frame);clearInterval(clockTimer);unsubscribeVoice();observer?.disconnect();hudEvents.abort()};
 }

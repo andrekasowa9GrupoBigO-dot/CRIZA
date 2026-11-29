@@ -1,6 +1,51 @@
-import { sendChatMessage } from '../api/chatService.js';
+import { askMultiAgentRealtime } from '../multiagentApi.js';
 import { synthesizeVoice } from '../api/voiceProfileService.js';
 import { VoiceStates, voiceStore } from '../../stores/voice/voiceStore.js';
+import { getSelectedAgent } from '../../stores/agent/agentSelectionStore.js';
+import { resolveSessionId } from '../../stores/session/sessionStore.js';
+
+const ERROR_TTS_PATTERNS = [
+  /responseerror/i,
+  /não está disponível neste momento/i,
+  /nao esta disponivel neste momento/i,
+  /erro ao conectar/i,
+  /erro de conexão/i,
+  /erro de conexao/i,
+  /falha ao processar/i,
+  /indisponível/i,
+  /indisponivel/i,
+];
+
+export function canSpeak(text) {
+  const clean = String(text || '').trim();
+  if (!clean) return false;
+  return !ERROR_TTS_PATTERNS.some((pattern) => pattern.test(clean));
+}
+
+function pickPortugueseVoice() {
+  if (!('speechSynthesis' in window)) return null;
+  const voices = window.speechSynthesis.getVoices() || [];
+  const preferred = voiceStore.getState().voiceLocale;
+  const exactPreferred = voices.find(
+    (voice) => String(voice.lang || '').toLowerCase() === String(preferred || '').toLowerCase(),
+  );
+  if (exactPreferred) return exactPreferred;
+  for (const lang of ['pt-PT', 'pt-BR', 'pt-AO']) {
+    const exact = voices.find((voice) => String(voice.lang || '').toLowerCase() === lang.toLowerCase());
+    if (exact) return exact;
+  }
+  const portuguese = voices.find((voice) => String(voice.lang || '').toLowerCase().startsWith('pt'));
+  return portuguese || voices[0] || null;
+}
+
+function pickRecognitionLang() {
+  const languages = (navigator.languages || [navigator.language || ''])
+    .map((language) => String(language || '').toLowerCase());
+  if (languages.some((language) => language.startsWith('pt-pt'))) return 'pt-PT';
+  if (languages.some((language) => language.startsWith('pt-br'))) return 'pt-BR';
+  if (languages.some((language) => language.startsWith('pt'))) return 'pt-PT';
+  return 'pt-PT';
+}
 
 class VoiceEngine {
   constructor() {
@@ -31,7 +76,7 @@ class VoiceEngine {
     if (!Recognition) throw new Error('Reconhecimento de fala não é suportado neste navegador. Use Chrome ou Edge.');
 
     const recognition = new Recognition();
-    recognition.lang = 'pt-PT';
+    recognition.lang = pickRecognitionLang();
     recognition.continuous = true;
     recognition.interimResults = true;
     recognition.maxAlternatives = 1;
@@ -77,12 +122,13 @@ class VoiceEngine {
     recognition.onerror = (event) => {
       this.isRecognizing = false;
       if (event.error === 'aborted' || event.error === 'no-speech') return;
-      if (event.error === 'not-allowed') {
-        voiceStore.setError('Permissão do microfone negada pelo navegador.');
-        voiceStore.setMicStatus('PERMISSION DENIED');
-        return;
-      }
-      voiceStore.setError(`Erro de reconhecimento de fala: ${event.error}`);
+      const message = event.error === 'not-allowed' || event.error === 'service-not-allowed'
+        ? 'Permissão do microfone negada — usa o Chat de Texto ao lado.'
+        : 'Microfone indisponível — usa o Chat de Texto ao lado.';
+      voiceStore.setMicStatus('PERMISSION DENIED');
+      voiceStore.setTranscript(message);
+      window.dispatchEvent(new CustomEvent('criza:voice-error', { detail: { message } }));
+      voiceStore.setStatus(VoiceStates.IDLE);
     };
 
     recognition.onend = () => {
@@ -127,10 +173,18 @@ class VoiceEngine {
   async startListening() {
     if (voiceStore.getState().status === VoiceStates.SPEAKING) this.interruptAndListen();
 
-    try {
-      if (!navigator.mediaDevices?.getUserMedia) throw new Error('Captura de microfone não suportada neste navegador.');
+    const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!Recognition) {
+      const message = 'Reconhecimento de voz não suportado neste navegador — usa o Chat de Texto ao lado.';
+      voiceStore.setMicStatus('MUTED');
+      voiceStore.setTranscript(message);
+      window.dispatchEvent(new CustomEvent('criza:voice-error', { detail: { message } }));
+      voiceStore.setStatus(VoiceStates.IDLE);
+      return;
+    }
 
-      if (!this.stream) {
+    try {
+      if (!this.stream && navigator.mediaDevices?.getUserMedia) {
         this.stream = await navigator.mediaDevices.getUserMedia({
           audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
           video: false,
@@ -142,9 +196,19 @@ class VoiceEngine {
         this.microphone = this.audioContext.createMediaStreamSource(this.stream);
         this.microphone.connect(this.analyser);
         this.measureAudioLevel();
-        voiceStore.setMicStatus('MIC ACTIVE');
       }
+      voiceStore.setMicStatus('MIC ACTIVE');
+    } catch (error) {
+      const denied = error?.name === 'NotAllowedError' || error?.name === 'SecurityError';
+      voiceStore.setMicStatus(denied ? 'PERMISSION DENIED' : 'MUTED');
+      const message = denied
+        ? 'Permissão do microfone negada — usa o Chat de Texto ao lado.'
+        : 'Microfone indisponível — usa o Chat de Texto ao lado.';
+      voiceStore.setTranscript(message);
+      window.dispatchEvent(new CustomEvent('criza:voice-error', { detail: { message } }));
+    }
 
+    try {
       if (!this.recognition) this.recognition = this.createRecognition();
       this.finalTranscript = '';
       voiceStore.setTranscript('');
@@ -152,9 +216,10 @@ class VoiceEngine {
       voiceStore.setStatus(VoiceStates.LISTENING);
       this.safeStartRecognition();
     } catch (error) {
-      const denied = error?.name === 'NotAllowedError' || error?.name === 'SecurityError';
-      voiceStore.setMicStatus(denied ? 'PERMISSION DENIED' : 'MUTED');
-      voiceStore.setError(denied ? 'Permissão do microfone negada pelo navegador.' : error.message);
+      const message = 'Microfone indisponível — usa o Chat de Texto ao lado.';
+      voiceStore.setTranscript(message);
+      window.dispatchEvent(new CustomEvent('criza:voice-error', { detail: { message } }));
+      voiceStore.setStatus(VoiceStates.IDLE);
     }
   }
 
@@ -208,25 +273,36 @@ class VoiceEngine {
     this.activeListening = false;
     this.finalTranscript = '';
     voiceStore.setStatus(VoiceStates.THINKING);
+    window.dispatchEvent(new CustomEvent('criza:voice-user-message', { detail: { text } }));
 
     try {
-      const result = await sendChatMessage(text, this.conversationId);
-      const metadata = result.metadata || {};
-      window.dispatchEvent(new CustomEvent('criza:voice-response', { detail: {
-        text: result.response,
-        agentName: metadata.agent_name || 'Master Agent',
-        sources: metadata.sources || [],
-        disclaimer: metadata.disclaimer || metadata.limitations,
-      } }));
-      if (voiceStore.getState().ttsEnabled) await this.speak(result.response);
+      const result = await askMultiAgentRealtime({
+        query: text,
+        sessionId: resolveSessionId(),
+        targetAgent: getSelectedAgent(),
+        context: {},
+        onProgress: (progress) => {
+          window.dispatchEvent(new CustomEvent('criza:voice-progress', { detail: progress }));
+        },
+      });
+      window.dispatchEvent(new CustomEvent('criza:voice-result', { detail: { result, query: text } }));
+      if (voiceStore.getState().ttsEnabled) await this.speak(result.response || '');
       else voiceStore.setStatus(VoiceStates.IDLE);
     } catch (error) {
-      voiceStore.setError(error.message || 'Não foi possível enviar o pedido ao Master Agent.');
+      const message = 'Servidor IA offline ou microfone indisponível — usa o Chat de Texto ao lado.';
+      voiceStore.setTranscript(message);
+      window.dispatchEvent(new CustomEvent('criza:voice-error', { detail: { message } }));
+      voiceStore.setStatus(VoiceStates.IDLE);
     }
   }
 
   async speak(text) {
     const cleanText = text.replace(/[*#>`_~-]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!canSpeak(cleanText)) {
+      voiceStore.setVoiceFallbackNotice('Leitura automática ignorada: a resposta contém uma mensagem técnica.');
+      voiceStore.setStatus(VoiceStates.IDLE);
+      return;
+    }
     this.safeStopRecognition();
     const profileId = voiceStore.getState().voiceProfileId;
 
@@ -265,7 +341,13 @@ class VoiceEngine {
       const sentence = this.speechQueue.shift();
       this.currentSpokenText = sentence;
       const utterance = new SpeechSynthesisUtterance(sentence);
-      utterance.lang = 'pt-PT';
+      const voice = pickPortugueseVoice();
+      if (voice) {
+        utterance.voice = voice;
+        utterance.lang = voice.lang || 'pt-PT';
+      } else {
+        utterance.lang = 'pt-PT';
+      }
       utterance.rate = 1;
       utterance.pitch = 1;
       utterance.onstart = () => {
