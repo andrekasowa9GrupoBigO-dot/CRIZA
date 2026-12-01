@@ -513,9 +513,39 @@ export default function render(root) {
       _candidateKeys(sourceName).forEach((k) => { if (!state.meshByName.has(k)) state.meshByName.set(k, mesh); });
     }
 
+    async function _isValidBinaryAsset(url) {
+      try {
+        const resp = await fetch(url, { method: 'HEAD' });
+        if (!resp.ok) return false;
+        const ct = String(resp.headers.get('content-type') || '').toLowerCase();
+        return !ct.includes('text/html');
+      } catch {
+        return false;
+      }
+    }
+
     async function loadCompleteModel() {
       if (state.loaded.has(COMPLETE_MODEL_URL)) return true;
       try {
+        let completeAvailable = null;
+        try {
+          const manifestResp = await fetch('/api/anatomy/manifest');
+          if (manifestResp.ok) {
+            const ct = String(manifestResp.headers.get('content-type') || '').toLowerCase();
+            if (ct.includes('application/json')) {
+              const manifest = await manifestResp.json();
+              completeAvailable = Boolean(manifest?.completeModel);
+            }
+          }
+        } catch {
+          completeAvailable = null;
+        }
+
+        if (completeAvailable === false) return false;
+        if (completeAvailable === null && !(await _isValidBinaryAsset(COMPLETE_MODEL_URL))) {
+          return false;
+        }
+
         const gltf = await new Promise((resolve, reject) => {
           loader.load(COMPLETE_MODEL_URL, resolve, (xhr) => {
             if (xhr.total) _setProgress(Math.round((xhr.loaded / xhr.total) * 100), 'A carregar corpo anatómico completo...');
@@ -540,7 +570,7 @@ export default function render(root) {
         console.info(`[Lab] ${COMPLETE_MODEL_URL}: ${nodes} nós, ${meshes} malhas completas.`);
         return true;
       } catch (err) {
-        console.error('[Lab] Falha ao carregar modelo completo:', err);
+        console.warn('[Lab] Modelo completo indisponível; a usar módulos anatómicos:', err?.message || err);
         return false;
       }
     }
@@ -548,6 +578,10 @@ export default function render(root) {
     async function addModel(url) {
       if (state.loaded.has(url)) return true;
       try {
+        if (!(await _isValidBinaryAsset(url))) {
+          console.warn('[Lab] Ficheiro de modelo indisponível:', url);
+          return false;
+        }
         const gltf = await new Promise((resolve, reject) => {
           loader.load(url, resolve, (xhr) => {
             if (xhr.total) _setProgress(Math.round((xhr.loaded / xhr.total) * 100), 'A carregar anatomia...');
@@ -572,7 +606,7 @@ export default function render(root) {
         state.loaded.add(url);
         return true;
       } catch (err) {
-        console.error('[Lab] Falha ao carregar modelo:', url, err);
+        console.warn('[Lab] Falha ao carregar módulo anatómico:', url, err);
         return false;
       }
     }
@@ -926,7 +960,8 @@ export default function render(root) {
     state.metadataReady = (async () => {
       try {
         const resp = await fetch(METADATA_URL);
-        if (resp.ok) {
+        const contentType = String(resp.headers.get('content-type') || '').toLowerCase();
+        if (resp.ok && !contentType.includes('text/html')) {
           state.metadata = await resp.json();
           const registerIndex = (name, entry) => {
             _candidateKeys(name).forEach((k) => { if (!state.indexByName.has(k)) state.indexByName.set(k, entry); });

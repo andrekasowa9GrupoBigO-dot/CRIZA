@@ -1244,7 +1244,7 @@ export default function renderAcademy(rootElement) {
         </div>
       </div>
       <div class="academy-hero__visual">
-        <div class="academy-hero__logo-glow"><img src="/criza-logo.png" alt="Logótipo CRIZA" /></div>
+        <div class="criza-brand-lockup"><img class="criza-brand-lockup__img" src="/criza-logo.png" alt="Logótipo CRIZA AI" /><span class="criza-brand-lockup__name">CRIZA <span>AI</span></span></div>
         <p>ESTUDE <span>•</span> APRENDA <span>•</span> EVOLUA COM CRIZA</p>
       </div>
     </header>

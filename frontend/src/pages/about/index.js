@@ -34,7 +34,7 @@ export default function renderAbout(rootElement) {
           <p>Tecnologia inteligente ao serviço da formação médica, investigação científica e raciocínio clínico.</p>
         </div>
         <div class="about-hero__visual">
-          <div class="about-hero__logo"><img src="/criza-logo.png" alt="Logótipo CRIZA" /></div>
+          <div class="criza-brand-lockup"><img class="criza-brand-lockup__img" src="/criza-logo.png" alt="Logótipo CRIZA AI" /><span class="criza-brand-lockup__name">CRIZA <span>AI</span></span></div>
           <p>ESTUDE <span>•</span> APRENDA <span>•</span> EVOLUA COM CRIZA</p>
         </div>
       </header>

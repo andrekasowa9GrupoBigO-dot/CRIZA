@@ -1,31 +1,34 @@
 import './user-menu.css';
 import { authStore } from '../../stores/auth/authStore.js';
-import { logout } from '../../services/api/authService.js';
-
-const SILHOUETTE = `<svg class="user-menu__silhouette" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="9" r="4"/><path d="M4.5 21c0-4.3 3.2-7 7.5-7s7.5 2.7 7.5 7"/></svg>`;
-
-function nameFor(user) {
-  return String(user?.name || user?.email || 'Utilizador CRIZA').trim();
-}
-
-function readProfile() {
-  try { return JSON.parse(localStorage.getItem('criza_profile') || '{}'); } catch (_) { return {}; }
-}
+import {
+  getCurrentUser,
+  getDisplayName,
+  getUserAcademicSubtitle,
+  getUserAvatarUrl,
+  getUserInitials,
+  logout,
+} from '../../services/api/authService.js';
 
 export function renderUserMenu(rootElement, router) {
   rootElement.innerHTML = `
     <div class="user-menu" data-user-menu>
       <button type="button" class="user-menu__trigger" data-user-trigger aria-expanded="false" aria-label="Abrir menu da conta">
-        <span class="user-menu__avatar" data-user-avatar>${SILHOUETTE}<img class="user-menu__photo" data-user-photo alt="Foto de perfil" hidden /></span>
+        <span class="user-menu__avatar" data-user-avatar>
+          <span class="user-menu__initials" data-user-initials>U</span>
+          <img class="user-menu__photo" data-user-photo alt="Foto de perfil" hidden />
+        </span>
       </button>
       <div class="user-menu__dropdown" data-user-dropdown hidden>
         <header class="user-menu__head">
-          <span class="user-menu__head-avatar" data-drop-avatar>${SILHOUETTE}<img class="user-menu__photo" data-drop-photo alt="Foto de perfil" hidden /></span>
-          <div><strong data-drop-name>Utilizador CRIZA</strong><small data-drop-course>Estudante de Medicina</small></div>
+          <span class="user-menu__head-avatar" data-drop-avatar>
+            <span class="user-menu__initials" data-drop-initials>U</span>
+            <img class="user-menu__photo" data-drop-photo alt="Foto de perfil" hidden />
+          </span>
+          <div><strong data-drop-name>Utilizador CRIZA</strong><small data-drop-course>Estudante</small></div>
         </header>
         <button type="button" data-user-route="/profile">Meu Perfil</button>
         <button type="button" data-user-route="/onboarding">Personalizar Estudo (Onboarding)</button>
-        <button type="button" data-user-accounts>Criar Conta / Entrar</button>
+        <button type="button" data-user-accounts>Gerir Contas</button>
         <button type="button" data-user-route="/settings">Definições</button>
         <button type="button" class="is-danger" data-user-logout>Terminar Sessão</button>
       </div>
@@ -36,28 +39,40 @@ export function renderUserMenu(rootElement, router) {
   const dropdown = rootElement.querySelector('[data-user-dropdown]');
   const abort = new AbortController();
 
-  const applyAvatar = (host, photo, avatarUrl) => {
-    const silhouette = host.querySelector('.user-menu__silhouette');
+  const applyAvatar = (initialsEl, photoEl, avatarUrl, initials) => {
+    initialsEl.textContent = initials;
     if (avatarUrl) {
-      photo.src = avatarUrl;
-      photo.hidden = false;
-      silhouette.hidden = true;
+      photoEl.src = avatarUrl;
+      photoEl.hidden = false;
+      initialsEl.hidden = true;
     } else {
-      photo.removeAttribute('src');
-      photo.hidden = true;
-      silhouette.hidden = false;
+      photoEl.removeAttribute('src');
+      photoEl.hidden = true;
+      initialsEl.hidden = false;
     }
   };
 
   const sync = () => {
-    const user = authStore.getState().user || {};
-    const profile = readProfile();
-    const course = [profile.academicLevel, profile.focusArea].filter(Boolean).join(' • ') || 'Estudante de Medicina';
-    rootElement.querySelector('[data-drop-name]').textContent = nameFor(user);
+    const user = getCurrentUser() || authStore.getState().user || {};
+    const displayName = getDisplayName(user) || String(user.name || user.email || 'Utilizador CRIZA');
+    const course = getUserAcademicSubtitle(user);
+    const avatarUrl = getUserAvatarUrl(user);
+    const initials = getUserInitials(displayName, user.email);
+
+    rootElement.querySelector('[data-drop-name]').textContent = displayName;
     rootElement.querySelector('[data-drop-course]').textContent = course;
-    const avatarUrl = profile.avatarUrl || user.avatarUrl || '';
-    applyAvatar(rootElement.querySelector('[data-user-avatar]'), rootElement.querySelector('[data-user-photo]'), avatarUrl);
-    applyAvatar(rootElement.querySelector('[data-drop-avatar]'), rootElement.querySelector('[data-drop-photo]'), avatarUrl);
+    applyAvatar(
+      rootElement.querySelector('[data-user-initials]'),
+      rootElement.querySelector('[data-user-photo]'),
+      avatarUrl,
+      initials,
+    );
+    applyAvatar(
+      rootElement.querySelector('[data-drop-initials]'),
+      rootElement.querySelector('[data-drop-photo]'),
+      avatarUrl,
+      initials,
+    );
   };
 
   const setOpen = (open) => {
@@ -82,10 +97,11 @@ export function renderUserMenu(rootElement, router) {
   rootElement.querySelector('[data-user-logout]').addEventListener('click', async () => {
     const token = authStore.getState().accessToken;
     if (token) { try { await logout(token); } catch (_) {} }
+    else { await logout(); }
     authStore.clearSession();
     window.dispatchEvent(new CustomEvent('criza:user-changed'));
     setOpen(false);
-    navigate('/login');
+    navigate('/auth');
   });
   document.addEventListener('pointerdown', (event) => {
     if (!menu.contains(event.target)) setOpen(false);

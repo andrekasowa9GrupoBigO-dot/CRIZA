@@ -169,7 +169,7 @@ export default function renderProgress(rootElement) {
             <button type="button" class="pr-hero__cta" data-improve-plan>✦ Gerar Plano de Melhoria</button>
           </div>
           <div class="pr-hero__visual">
-            <div class="pr-hero__logo"><img src="/criza-logo.png" alt="Logótipo CRIZA" /></div>
+            <div class="criza-brand-lockup"><img class="criza-brand-lockup__img" src="/criza-logo.png" alt="Logótipo CRIZA AI" /><span class="criza-brand-lockup__name">CRIZA <span>AI</span></span></div>
             <p>${MOTTO}</p>
           </div>
         </header>

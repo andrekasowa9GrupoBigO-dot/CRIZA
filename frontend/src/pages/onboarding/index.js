@@ -1,116 +1,244 @@
 import './onboarding.css';
-import { getCurrentStoredUser, saveOnboarding, syncOnboarding, updateUserProfile, logout } from '../../services/api/authService.js';
+import {
+  buildStructuredProfile,
+  fetchRemoteOnboarding,
+  getCurrentStoredUser,
+  logout,
+  saveOnboarding,
+  syncOnboarding,
+  updateUserProfile,
+} from '../../services/api/authService.js';
 import { authStore } from '../../stores/auth/authStore.js';
 import { voiceStore } from '../../stores/voice/voiceStore.js';
 
-const TOTAL_STEPS = 10;
+const TOTAL_STEPS = 6;
 
-const STEP_TITLES = [
-  'Bem-vindo ao CRIZA!', 'Identificação Pessoal', 'Formação Académica', 'Percurso Académico',
-  'Conhecimento e Competências', 'Perfil de Aprendizagem', 'Objectivos Académicos',
-  'Preferências de Interacção', 'Interesses Científicos', 'Revisão e Conclusão',
-];
-const INTEREST_ICONS = {
-  Anatomia: '<path d="M12 20s-6-4-6-8a4 4 0 0 1 6-3 4 4 0 0 1 6 3c0 4-6 8-6 8Z"/>',
-  Fisiologia: '<path d="M3 12h4l2-5 3 10 2-5h7"/>',
-  Histologia: '<circle cx="9" cy="9" r="4"/><circle cx="16" cy="15" r="5"/><circle cx="7" cy="17" r="2.5"/>',
-  Bioquímica: '<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4A2 2 0 0 0 19 18l-5-9V3M8 15h8"/>',
-  Microbiologia: '<circle cx="12" cy="12" r="8"/><circle cx="9" cy="10" r="1.5"/><circle cx="15" cy="14" r="2"/><path d="M6 16c3 2 9 2 12-1"/>',
-  Farmacologia: '<rect x="3" y="9" width="18" height="7" rx="3.5" transform="rotate(-30 12 12)"/><path d="M9 7 17 16"/>',
-  Genética: '<path d="M7 3c0 6 10 6 10 12M7 21c0-6 10-6 10-12M8 7h8M8 17h8"/>',
-  Neurociência: '<path d="M9 4c-3 0-5 2-5 5 0 2 1 3 2 4-2 1-3 3-3 5 0 3 3 4 6 4M15 4c3 0 5 2 5 5 0 2-1 3-2 4 2 1 3 3 3 5 0 3-3 4-6 4M12 4v16"/>',
-  'IA & Ciência': '<path d="M12 3 3 8v8l9 5 9-5V8l-9-5Z"/><circle cx="12" cy="12" r="3"/><path d="M12 5v4M12 15v4M5 12h4M15 12h4"/>',
-  Investigação: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5M8 10.5h5M10.5 8v5"/>',
-};
-
-const STEP_SYMBOLS = ['✦', '◎', '▣', '◈', '✚', '◐', '★', '◉', '⌕', '✓'];
-
-const LEVEL_RICH = [
-  { value: 'Básico', detail: 'Comece pelo essencial com exemplos simples.', icon: '<path d="M4 18h16M6 14l4-4 3 3 5-6"/>' },
-  { value: 'Intermédio', detail: 'Já tem bases e quer consolidar conceitos.', icon: '<path d="M4 18h16M5 13l4-4 3 3 4-5 3 3"/>' },
-  { value: 'Avançado', detail: 'Prefere detalhe, rigor e discussões aprofundadas.', icon: '<path d="M4 18h16M5 15l4-6 3 4 3-7 4 9"/>' },
-];
-
-const DEPTH_RICH = [
-  { value: 'Curtas', detail: 'Respostas directas e objectivas.', icon: '<path d="M4 7h16M4 12h10M4 17h7"/>' },
-  { value: 'Equilibradas', detail: 'Contexto suficiente sem excessos.', icon: '<path d="M4 7h16M4 12h16M4 17h10"/>' },
-  { value: 'Aprofundadas', detail: 'Explicações completas e detalhadas.', icon: '<path d="M4 6h16M4 11h16M4 16h16M4 21h9"/>' },
-];
-const FORMAT_RICH = [
-  { value: 'Textos', detail: 'Esquemas e apontamentos estruturados.', icon: '<path d="M6 3h12v18H6zM9 8h6M9 12h6"/>' },
-  { value: 'Imagens', detail: 'Diagramas, ilustrações e modelos 3D.', icon: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m4 18 5-5 4 4 3-3 4 4"/>' },
-  { value: 'Vídeos', detail: 'Demonstrações passo a passo.', icon: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3z"/>' },
-];
-const TONE_RICH = [
-  { value: 'Amigável', detail: 'Tom próximo, claro e encorajador.', icon: '<circle cx="12" cy="12" r="9"/><path d="M8 14c1.5 2 6.5 2 8 0M9 9h.01M15 9h.01"/>' },
-  { value: 'Académico', detail: 'Linguagem técnica e rigor científico.', icon: '<path d="M3 9l9-5 9 5-9 5-9-5ZM6 12v5c3 2 9 2 12 0v-5"/>' },
-  { value: 'Formal', detail: 'Comunicação sóbria e profissional.', icon: '<circle cx="12" cy="8" r="4"/><path d="M5 21c0-4 3-7 7-7s7 3 7 7"/>' },
-];
-const GOAL_ICON_PATHS = [
-  '<path d="M4 19V5M4 19h16M8 15l3-4 3 3 5-7"/>',
-  '<path d="M4 6h16M4 12h16M4 18h10"/><circle cx="18" cy="18" r="3"/>',
-  '<path d="M6 3h12v18H6zM9 8h6M9 12h6M9 16h4"/>',
-  '<path d="M9 3h6v3H9zM10 6v12a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2V6"/>',
-  '<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4A2 2 0 0 0 19 18l-5-9V3M8 15h8"/>',
-  '<path d="M4 18h16M6 14l4-5 4 4 4-8"/>',
-  '<path d="M12 3l8 5v8l-8 5-8-5V8l8-5Z"/><circle cx="12" cy="12" r="3"/>',
-  '<path d="M5 4h14v16H5zM9 8h6M9 12h6M9 16h4"/>',
+const STEPS = [
+  {
+    id: 1,
+    short: 'Identidade',
+    title: 'Identidade e Contexto Académico',
+    description: 'Indique quem é e o seu enquadramento académico para adaptar o vocabulário e os conteúdos ao seu curso.',
+  },
+  {
+    id: 2,
+    short: 'Percurso',
+    title: 'Percurso e Disciplinas',
+    description: 'Identifique as unidades curriculares activas e os temas onde necessita de maior acompanhamento.',
+  },
+  {
+    id: 3,
+    short: 'Competências',
+    title: 'Conhecimentos e Competências',
+    description: 'Avalie o seu domínio geral e por disciplina para calibrar a complexidade das explicações e casos.',
+  },
+  {
+    id: 4,
+    short: 'Aprendizagem',
+    title: 'Preferências de Aprendizagem',
+    description: 'Defina como assimila melhor os conteúdos, o nível de detalhe e o ritmo de estudo pretendido.',
+  },
+  {
+    id: 5,
+    short: 'Objectivos',
+    title: 'Objectivos e Rotina Académica',
+    description: 'Alinhe o CRIZA AI com as suas metas prioritárias, exames próximos e disponibilidade semanal.',
+  },
+  {
+    id: 6,
+    short: 'Assistente',
+    title: 'Personalização do Assistente',
+    description: 'Configure o idioma, o modo de interação, o tom e o estilo de orientação do seu assistente.',
+  },
 ];
 
-const GOALS_DETAILS = {
-  'Melhorar as notas': 'Reforçar áreas com menor desempenho.',
-  'Compreender disciplinas complexas': 'Explicações passo a passo.',
-  'Preparar-se para exames': 'Revisão focada e simulados.',
-  'Desenvolver competências clínicas': 'Raciocínio e prática segura.',
-  'Aprender investigação científica': 'Evidência e metodologia.',
-  'Desenvolver capacidade de análise': 'Interpretar dados e estudos.',
-  'Preparar-se para especialização': 'Formação avançada dirigida.',
-  'Desenvolver projectos académicos': 'Apoio em trabalhos e relatórios.',
-};
-
-const STEP_INSIGHTS = {
-  1: { text: 'Um perfil próprio torna cada explicação mais próxima de si.', points: ['Conheça melhor o Assistente', 'Decida o que partilhar'] },
-  2: { text: 'Tratá-lo pelo nome preferido cria uma conversa mais natural e humana.', points: ['Identidade e localização', 'Idioma de estudo'] },
-  3: { text: 'A sua formação ajusta o vocabulário, a profundidade e os exemplos.', points: ['Curso e instituição', 'Ano e regime de estudo'] },
-  4: { text: 'Sabemos o que já estuda e onde precisa de mais apoio.', points: ['Disciplinas activas', 'Dificuldades e investigação'] },
-  5: { text: 'O nível certo evita explicações demasiado simples ou densas.', points: ['Auto-avaliação de competências', 'Áreas a reforçar'] },
-  6: { text: 'Respeitamos o seu ritmo e formato de aprendizagem favorito.', points: ['Texto, imagens ou vídeo', 'Tempo e horário de estudo'] },
-  7: { text: 'Objectivos claros transformam o estudo num plano com direcção.', points: ['Metas académicas', 'Prioridades'] },
-  8: { text: 'Escolha como quer que o Assistente fale e responda.', points: ['Tom e formato', 'Voz, texto ou ambos'] },
-  9: { text: 'Os seus interesses ganham destaque nos exemplos e sugestões.', points: ['Áreas científicas', 'Foco personalizado'] },
-  10: { text: 'Estamos prontos para construir o seu Perfil Inteligente.', points: ['Reveja as respostas', 'Confirme os termos'] },
-};
-
-const FIELDS = ['Ciências da Saúde', 'Ciências Naturais', 'Engenharia', 'Ciências Sociais', 'Educação', 'Outra Área'];
-const COURSES = ['Medicina', 'Enfermagem', 'Farmácia', 'Outro'];
-const YEARS = ['1.º ano', '2.º ano', '3.º ano', '4.º ano', '5.º ano', '6.º ano', 'Internato', 'Graduado'];
-const MODES = ['Presencial', 'Online', 'Híbrido'];
-const STATUSES = ['Estudante', 'Finalista', 'Graduado'];
-const LEVELS = ['Básico', 'Intermédio', 'Avançado'];
-
-const LEARNING_STYLES = [
-  { value: 'Visual / Diagramas & 3D', detail: 'Imagens, esquemas e modelos tridimensionais.' },
-  { value: 'Auditivo / Explicação Falada', detail: 'Explicações em voz alta e conversação.' },
-  { value: 'Prático / Casos Clínicos', detail: 'Aprender resolvendo casos reais simulados.' },
-  { value: 'Leitura / Textos Estruturados', detail: 'Resumos, artigos e apontamentos organizados.' },
+const FIELDS = [
+  'Ciências da Saúde',
+  'Ciências Biológicas',
+  'Engenharia Biomédica',
+  'Ciências Farmacêuticas',
+  'Outra Área',
 ];
-const DEPTHS = ['Explicações curtas e directas', 'Equilibradas', 'Aprofundadas e detalhadas'];
-const GOALS = [
-  'Melhorar as notas', 'Compreender disciplinas complexas', 'Preparar-se para exames',
-  'Desenvolver competências clínicas', 'Aprender investigação científica',
-  'Desenvolver capacidade de análise', 'Preparar-se para especialização', 'Desenvolver projectos académicos',
+
+const COURSES = [
+  'Medicina',
+  'Enfermagem',
+  'Farmácia',
+  'Medicina Dentária',
+  'Fisioterapia',
+  'Ciências Biomédicas',
+  'Outro',
 ];
-const INTERESTS = [
-  'Anatomia', 'Fisiologia', 'Histologia', 'Bioquímica', 'Microbiologia',
-  'Farmacologia', 'Genética', 'Neurociência', 'Patologia', 'Investigação Científica',
+
+const YEARS = [
+  '1.º ano',
+  '2.º ano',
+  '3.º ano',
+  '4.º ano',
+  '5.º ano',
+  '6.º ano',
+  'Internato / Residência',
+  'Pós-graduação / Graduado',
 ];
+
+const STUDY_MODES = ['Presencial', 'Online', 'Híbrido'];
 
 const SUBJECT_SETS = {
-  Medicina: ['Anatomia', 'Fisiologia', 'Bioquímica', 'Farmacologia', 'Patologia', 'Semiologia', 'Clínica Médica', 'Obstetrícia'],
-  Enfermagem: ['Anatomia', 'Fisiologia', 'Semiologia', 'Cuidados Básicos', 'Farmácia Clínica', 'Saúde Materna', 'Urgência'],
-  Farmácia: ['Farmacologia', 'Farmacognosia', 'Química Farmacêutica', 'Fisiologia', 'Patologia', 'Bioquímica'],
-  Outro: ['Biologia', 'Química', 'Física', 'Matemática', 'Introdução à Saúde'],
+  Medicina: ['Anatomia', 'Fisiologia', 'Bioquímica', 'Histologia', 'Farmacologia', 'Patologia', 'Semiologia', 'Clínica Médica', 'Obstetrícia'],
+  Enfermagem: ['Anatomia', 'Fisiologia', 'Semiologia', 'Fundamentos de Enfermagem', 'Farmacologia Clínica', 'Saúde Materna', 'Enfermagem Médico-Cirúrgica'],
+  Farmácia: ['Farmacologia', 'Farmacognosia', 'Química Farmacêutica', 'Fisiologia', 'Bioquímica', 'Toxicologia', 'Farmácia Clínica'],
+  'Medicina Dentária': ['Anatomia Cabeça e Pescoço', 'Histologia Oral', 'Fisiologia', 'Patologia Oral', 'Farmacologia', 'Dentisteria'],
+  Fisioterapia: ['Anatomia Funcional', 'Cinesiologia', 'Fisiologia do Exercício', 'Neurologia', 'Reabilitação Musculoesquelética', 'Cardiorrespiratória'],
+  'Ciências Biomédicas': ['Biologia Celular', 'Genética', 'Bioquímica', 'Imunologia', 'Microbiologia', 'Fisiologia', 'Metodologia Científica'],
+  Outro: ['Anatomia', 'Fisiologia', 'Biologia Celular', 'Bioquímica', 'Farmacologia', 'Metodologia Científica'],
 };
+
+const STUDIED_TOPICS_PRESETS = [
+  'Sistema Cardiovascular',
+  'Sistema Respiratório',
+  'Sistema Nervoso',
+  'Sistema Musculoesquelético',
+  'Metabolismo Celular',
+  'Farmacocinética Básica',
+];
+
+const SUPPORT_AREA_PRESETS = [
+  'Raciocínio clínico',
+  'Anatomia topográfica',
+  'Fisiopatologia',
+  'Interpretação de exames',
+  'Farmacoterapia aplicada',
+  'Revisão para avaliações',
+];
+
+const MASTERED_SKILLS_PRESETS = [
+  'Anatomia básica',
+  'Fisiologia sistémica',
+  'Leitura crítica de artigos',
+  'Semiologia inicial',
+  'Síntese de resumos',
+  'Comunicação clínica',
+];
+
+const IMPROVE_SKILLS_PRESETS = [
+  'Diagnóstico diferencial',
+  'Resolução de casos clínicos',
+  'Interpretação laboratorial',
+  'Prescrição e posologia',
+  'Memorização activa',
+  'Redação científica',
+];
+
+const LEVELS = [
+  { value: 'Básico', detail: 'Fundamentos essenciais e exemplos guiados.' },
+  { value: 'Intermédio', detail: 'Consolidação de conceitos e integração clínica.' },
+  { value: 'Avançado', detail: 'Detalhe técnico, evidência e casos complexos.' },
+];
+
+const PRACTICAL_EXPERIENCES = [
+  { value: 'Sem experiência prévia', detail: 'Foco actual em bases teóricas.' },
+  { value: 'Laboratório e simulação', detail: 'Aulas práticas e modelos anatómicos.' },
+  { value: 'Estágio clínico', detail: 'Contacto supervisionado com doentes.' },
+  { value: 'Prática profissional', detail: 'Actuação clínica ou laboratorial activa.' },
+];
+
+const METHODOLOGIES = [
+  { value: 'Teoria estruturada', detail: 'Conceitos organizados antes da aplicação.' },
+  { value: 'Exercícios práticos', detail: 'Aprender resolvendo questões e cenários.' },
+  { value: 'Aprendizagem mista', detail: 'Equilíbrio entre base teórica e prática.' },
+];
+
+const FORMATS = [
+  { value: 'Textos e esquemas', detail: 'Sínteses, tabelas e tópicos.' },
+  { value: 'Imagens e diagramas', detail: 'Fluxogramas e ilustrações.' },
+  { value: 'Vídeos demonstrativos', detail: 'Explicações visuais passo a passo.' },
+  { value: 'Simulações e 3D', detail: 'Modelos anatómicos interactivos.' },
+];
+
+const DEPTHS = [
+  { value: 'Directa e resumida', detail: 'Objectiva, focada nos pontos-chave.' },
+  { value: 'Equilibrada', detail: 'Contexto claro sem extensão excessiva.' },
+  { value: 'Aprofundada e técnica', detail: 'Explicação completa com mecanismos.' },
+];
+
+const PACES = [
+  { value: 'Passo a passo com revisão', detail: 'Progressão gradual com validação.' },
+  { value: 'Ritmo regular', detail: 'Cadência contínua ao longo da semana.' },
+  { value: 'Intensivo e acelerado', detail: 'Revisão densa e directa ao essencial.' },
+];
+
+const CLINICAL_INTERESTS = [
+  { value: 'Frequente e prioritário', detail: 'Integrar casos práticos regularmente.' },
+  { value: 'Pontual / equilibrado', detail: 'Aplicar em temas seleccionados.' },
+  { value: 'Apenas foco teórico', detail: 'Privilegiar conceitos fundamentais.' },
+];
+
+const PRIMARY_GOALS = [
+  { value: 'Dominar disciplinas nucleares', detail: 'Construir bases sólidas no curso.' },
+  { value: 'Melhorar desempenho académico', detail: 'Elevar resultados em avaliações.' },
+  { value: 'Consolidar raciocínio clínico', detail: 'Ligar teoria à decisão clínica.' },
+  { value: 'Preparação para especialidade', detail: 'Foco em provas de acesso avançadas.' },
+  { value: 'Desenvolver autonomia de estudo', detail: 'Organizar métodos e revisões.' },
+  { value: 'Apoio em projectos académicos', detail: 'Trabalhos, seminários e relatórios.' },
+];
+
+const EXAM_PREPS = [
+  'Sem exame próximo',
+  'Avaliações contínuas',
+  'Exame final de unidade',
+  'Exame nacional / Especialidade',
+];
+
+const COMPETENCY_FOCUS = [
+  'Raciocínio diagnóstico',
+  'Semiologia e comunicação',
+  'Farmacoterapia aplicada',
+  'Análise crítica científica',
+];
+
+const SCIENTIFIC_RESEARCH = [
+  'Não é prioridade agora',
+  'Leitura crítica de artigos',
+  'Projectos académicos',
+  'Investigação activa',
+];
+
+const DAILY_TIME = [
+  'Até 30 min/dia',
+  '30–60 min/dia',
+  '1–2 horas/dia',
+  'Mais de 2 horas/dia',
+];
+
+const STUDY_SCHEDULES = ['Manhã', 'Tarde', 'Noite', 'Fim de semana'];
+
+const LANGUAGES = ['Português (PT)', 'Português (BR)', 'Inglês', 'Espanhol', 'Francês'];
+
+const INTERACTION_MODES = [
+  { value: 'Texto', detail: 'Leitura e escrita estruturada.' },
+  { value: 'Voz', detail: 'Explicações faladas e áudio.' },
+  { value: 'Ambos', detail: 'Alternar entre texto e voz.' },
+];
+
+const COMMUNICATION_TONES = [
+  { value: 'Claro e acessível', detail: 'Linguagem simples, fluida e directa.' },
+  { value: 'Académico e técnico', detail: 'Terminologia formal e rigor científico.' },
+  { value: 'Directo e objectivo', detail: 'Respostas concisas sem rodeios.' },
+  { value: 'Empático e motivador', detail: 'Tom próximo que acompanha o progresso.' },
+];
+
+const GUIDANCE_STYLES = [
+  { value: 'Professor', detail: 'Ensino estruturado e expositivo.' },
+  { value: 'Orientador', detail: 'Perguntas guiadas para estimular o raciocínio.' },
+  { value: 'Mentor', detail: 'Acompanhamento estratégico de metas e estudo.' },
+];
+
+const RESPONSE_PRESENTATIONS = [
+  { value: 'Resumos por tópicos', detail: 'Pontos claros e escaneáveis.' },
+  { value: 'Passo a passo numerado', detail: 'Sequência lógica ordenada.' },
+  { value: 'Exemplos e analogias clínicas', detail: 'Ligação rápida à prática.' },
+  { value: 'Perguntas de verificação', detail: 'Breve questão no final para fixação.' },
+];
 
 function escapeHtml(value) {
   return String(value ?? '')
@@ -121,75 +249,72 @@ function escapeHtml(value) {
     .replaceAll("'", '&#39;');
 }
 
-function options(values, selected) {
-  return values.map((value) => `<option value="${escapeHtml(value)}"${selected === value ? ' selected' : ''}>${escapeHtml(value)}</option>`).join('');
+function uniqueMerge(baseList = [], extraList = []) {
+  const seen = new Set();
+  const out = [];
+  for (const item of [...baseList, ...extraList]) {
+    const clean = String(item || '').trim();
+    if (!clean) continue;
+    const key = clean.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      out.push(clean);
+    }
+  }
+  return out;
 }
 
-function chips(name, values, selected = []) {
-  return `<div class="ob-chips">${values.map((value) => `
-    <label class="ob-chip"><input type="checkbox" name="${name}" value="${escapeHtml(value)}"${selected.includes(value) ? ' checked' : ''} /><span>${escapeHtml(value)}</span></label>`).join('')}</div>`;
+function selectOptions(values, selected, placeholder) {
+  const opts = [`<option value="">${escapeHtml(placeholder)}</option>`];
+  values.forEach((value) => {
+    opts.push(`<option value="${escapeHtml(value)}"${selected === value ? ' selected' : ''}>${escapeHtml(value)}</option>`);
+  });
+  return opts.join('');
 }
 
-function iconSvg(path) {
-  return `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${path || '<circle cx="12" cy="12" r="8"/>'}</svg>`;
-}
-
-function choiceCards(name, items, selected) {
-  return `<div class="ob-choice-grid">${items.map((item) => {
+function optionBlocks(name, items, selected, type = 'radio', colsClass = 'ob-grid-3') {
+  const selectedSet = new Set(Array.isArray(selected) ? selected : selected ? [selected] : []);
+  return `<div class="${colsClass}">${items.map((item) => {
     const value = typeof item === 'string' ? item : item.value;
     const detail = typeof item === 'string' ? '' : (item.detail || '');
-    const icon = typeof item === 'string' ? '' : (item.icon || '');
-    return `<label class="ob-choice"><input type="radio" name="${name}" value="${escapeHtml(value)}"${selected === value ? ' checked' : ''} />
-      <span class="ob-choice__surface">
-        <span class="ob-choice__icon">${iconSvg(icon)}</span>
-        <span class="ob-choice__text"><strong>${escapeHtml(value)}</strong>${detail ? `<small>${escapeHtml(detail)}</small>` : ''}</span>
-        <span class="ob-choice__check" aria-hidden="true">✓</span>
+    const checked = selectedSet.has(value);
+    return `<label class="ob-option">
+      <input type="${type}" name="${escapeHtml(name)}" value="${escapeHtml(value)}"${checked ? ' checked' : ''} />
+      <span class="ob-option__box">
+        <span class="ob-option__copy">
+          <strong>${escapeHtml(value)}</strong>
+          ${detail ? `<small>${escapeHtml(detail)}</small>` : ''}
+        </span>
+        <span class="ob-option__mark" aria-hidden="true">✓</span>
       </span>
     </label>`;
   }).join('')}</div>`;
 }
 
-function field(label, name, value, type = 'text', required = false) {
-  return `<label class="ob-field">${escapeHtml(label)}${required ? ' <b>*</b>' : ''}<input type="${type}" name="${name}" value="${escapeHtml(value || '')}"${required ? ' required' : ''} /></label>`;
+function segmentedControl(name, values, selected) {
+  return `<div class="ob-segmented">${values.map((value) => `
+    <label>
+      <input type="radio" name="${escapeHtml(name)}" value="${escapeHtml(value)}"${selected === value ? ' checked' : ''} />
+      <span>${escapeHtml(value)}</span>
+    </label>`).join('')}</div>`;
 }
 
-function buildStructuredProfile(data) {
-  return {
-    'Contexto Académico': {
-      area: data.academic.field || '',
-      curso: data.academic.course || '',
-      ano: data.academic.year || '',
-      instituicao: data.academic.institution || '',
-      disciplinasPrioritarias: data.trajectory.subjects || [],
-      dificuldades: data.trajectory.difficultSubjects || [],
-      objectivos: data.goals.top?.length ? data.goals.top : (data.goals.selected || []),
-    },
-    'Contexto de Aprendizagem': {
-      estilo: data.learningStyle.style || '',
-      profundidade: data.learningStyle.depth || '',
-      ritmo: data.learningStyle.schedule || '',
-      tempoDiario: data.learningStyle.dailyMinutes || '',
-      areasInteresse: data.interests.areas || [],
-    },
-    'Contexto de Interacção': {
-      idioma: data.personal.language || '',
-      nomePreferido: data.personal.preferredName || '',
-      tom: data.interaction.tone || '',
-      formato: data.interaction.format || '',
-      modo: data.interaction.mode || '',
-      velocidadeVoz: data.interaction.speed || '',
-      estiloTutor: data.interaction.tutorStyle || '',
-      correccao: data.interaction.correction || '',
-    },
-  };
+function textField(label, name, value, { placeholder = '', required = false, type = 'text' } = {}) {
+  return `<label class="ob-field">
+    <span class="ob-field__label">${escapeHtml(label)}${required ? '<b>*</b>' : ''}</span>
+    <input type="${type}" name="${escapeHtml(name)}" value="${escapeHtml(value || '')}" placeholder="${escapeHtml(placeholder)}"${required ? ' required' : ''} />
+  </label>`;
 }
 
 export default function renderOnboarding(rootElement) {
   const user = getCurrentStoredUser();
   let onboarding = user.onboarding;
-  let step = onboarding.currentStep;
-  let message = '';
-  let showSuccess = false;
+  let step = Math.min(TOTAL_STEPS, Math.max(1, Number(onboarding.currentStep) || 1));
+  let viewMode = onboarding.reviewMode ? 'review' : 'step'; // 'step' | 'review' | 'success'
+  let highestReached = onboarding.completed ? TOTAL_STEPS : step;
+  let hasReachedReview = Boolean(onboarding.completed || onboarding.reviewMode);
+  let errorMessage = '';
+  let saveTimer = null;
 
   function navigate(path) {
     const router = window.criza?.router;
@@ -197,461 +322,886 @@ export default function renderOnboarding(rootElement) {
     else window.location.href = path;
   }
 
-  function subjectsForCourse(course) {
+  function courseSubjects(course) {
     return SUBJECT_SETS[course] || SUBJECT_SETS.Outro;
   }
 
-  function sectionForStep() {
-    if (step === 2) return 'personal';
-    if (step === 3) return 'academic';
-    if (step === 4) return 'trajectory';
-    if (step === 5) return 'skills';
-    if (step === 6) return 'learningStyle';
-    if (step === 7) return 'goals';
-    if (step === 8) return 'interaction';
-    if (step === 9) return 'interests';
-    return null;
+  function scheduleSync() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      syncOnboarding(user.id, onboarding, { email: user.email, name: user.name });
+    }, 450);
   }
 
-  function stepMarkup() {
-    const d = onboarding.data;
-    if (step === 1) {
-      return `<div class="ob-intro">
-        <h2>Vamos começar?</h2>
-        <p>Responda a 10 etapas rápidas para personalizar a sua experiência. Pode voltar e editar sempre que quiser.</p>
-        <div class="ob-note"><strong>Privacidade em primeiro lugar</strong><span>As suas respostas ficam guardadas neste dispositivo e são usadas apenas para adaptar explicações, exercícios e recomendações.</span></div>
-        <label class="ob-consent"><input type="checkbox" name="consent"${onboarding.consent ? ' checked' : ''} /><span>Autorizo o CRIZA AI a guardar este questionário para personalizar a minha experiência. *</span></label>
-      </div>`;
-    }
-    if (step === 2) {
-      const avatar = d.personal.avatarUrl
-        ? `<img src="${escapeHtml(d.personal.avatarUrl)}" alt="Foto de perfil" />`
-        : '<span>☺</span>';
-      return `<div class="ob-step-block"><div class="ob-avatar-picker"><span class="ob-avatar-picker__preview">${avatar}</span><div><strong>Foto de perfil</strong><small>Uma imagem sua torna a experiência mais pessoal.</small><button type="button" data-ob-avatar>Alterar Foto</button><input type="file" accept="image/*" hidden data-ob-avatar-input /><input type="hidden" name="avatarUrl" value="${escapeHtml(d.personal.avatarUrl || '')}" /></div></div>
-        <div class="ob-form-grid">
-        ${field('Nome Completo', 'fullName', d.personal.fullName, 'text', true)}
-        ${field('Nome pelo qual prefere ser chamado', 'preferredName', d.personal.preferredName, 'text', true)}
-        ${field('Data de nascimento', 'birthDate', d.personal.birthDate, 'date')}
-        ${field('País', 'country', d.personal.country)}
-        ${field('Província / Região', 'region', d.personal.region)}
-        ${field('Cidade / Município', 'city', d.personal.city)}
-        <label class="ob-field">Idioma preferencial<select name="language">${options(['Português (PT)', 'Português (BR)', 'Inglês', 'Francês', 'Espanhol'], d.personal.language)}</select></label>
-      </div></div>`;
-    }
-    if (step === 3) {
-      return `<div class="ob-form-grid">
-        <label class="ob-field">Área científica <b>*</b><select name="field">${options(FIELDS, d.academic.field)}</select></label>
-        <label class="ob-field">Curso <b>*</b><select name="course">${options(COURSES, d.academic.course)}</select></label>
-        ${field('Instituição', 'institution', d.academic.institution)}
-        ${field('País de estudo', 'studyCountry', d.academic.studyCountry)}
-        <label class="ob-field">Ano académico<select name="year">${options(YEARS, d.academic.year)}</select></label>
-        <label class="ob-field">Regime<select name="mode">${options(MODES, d.academic.mode)}</select></label>
-        <label class="ob-field">Situação<select name="status">${options(STATUSES, d.academic.status)}</select></label>
-      </div>
-      <p class="ob-tip">As disciplinas e áreas da próxima etapa são ajustadas automaticamente ao curso selecionado.</p>`;
-    }
-    if (step === 4) {
-      const subjects = subjectsForCourse(d.academic.course);
-      return `<div class="ob-step-block"><h3>Disciplinas que está a estudar</h3>${chips('subjects', subjects, d.trajectory.subjects || [])}<button type="button" class="ob-add-chip" data-add-chip="subjects">+ Adicionar</button></div>
-        <div class="ob-step-block"><h3>Disciplinas com melhores resultados</h3>${chips('bestSubjects', subjects, d.trajectory.bestSubjects || [])}<button type="button" class="ob-add-chip" data-add-chip="bestSubjects">+ Adicionar</button></div>
-        <div class="ob-step-block"><h3>Disciplinas com maiores dificuldades</h3>${chips('difficultSubjects', subjects, d.trajectory.difficultSubjects || [])}<button type="button" class="ob-add-chip" data-add-chip="difficultSubjects">+ Adicionar</button></div>
-        <div class="ob-step-block"><h3>Investigação científica</h3><div class="ob-radios">${['Sim', 'Não'].map((value) => `<label class="ob-chip"><input type="radio" name="researchExperience" value="${value}"${d.trajectory.researchExperience === value ? ' checked' : ''} /><span>${value}</span></label>`).join('')}</div>
-        ${field('Preparação para exames específicos', 'examPrep', d.trajectory.examPrep)}</div>`;
-    }
-    if (step === 5) {
-      const areas = subjectsForCourse(d.academic.course);
-      return `<div class="ob-step-block"><h3>Nível de conhecimento geral</h3>${choiceCards('knowledgeLevel', LEVEL_RICH, d.skills.knowledgeLevel)}</div>
-        <div class="ob-step-block"><h3>Áreas que domina</h3>${chips('strongAreas', areas, d.skills.strongAreas || [])}<button type="button" class="ob-add-chip" data-add-chip="strongAreas">+ Adicionar</button></div>
-        <div class="ob-step-block"><h3>Áreas que pretende melhorar</h3>${chips('improveAreas', areas, d.skills.improveAreas || [])}<button type="button" class="ob-add-chip" data-add-chip="improveAreas">+ Adicionar</button></div>
-        <div class="ob-step-block"><h3>Experiência prática clínica / laboratorial</h3><div class="ob-radios">${['Nenhuma', 'Simulações', 'Estágio', 'Prática profissional'].map((value) => `<label class="ob-chip"><input type="radio" name="clinicalExperience" value="${value}"${d.skills.clinicalExperience === value ? ' checked' : ''} /><span>${value}</span></label>`).join('')}</div></div>
-        <div class="ob-step-block"><h3>Familiaridade com ferramentas digitais</h3><div class="ob-radios">${LEVELS.map((value) => `<label class="ob-chip"><input type="radio" name="digitalFamiliarity" value="${value}"${d.skills.digitalFamiliarity === value ? ' checked' : ''} /><span>${value}</span></label>`).join('')}</div></div>`;
-    }
-    if (step === 6) {
-      return `<div class="ob-step-block"><h3>Explicações</h3>${choiceCards('depth', DEPTH_RICH, d.learningStyle.depth)}</div>
-        <div class="ob-step-block"><h3>Formato preferido</h3>${choiceCards('format', FORMAT_RICH, d.learningStyle.format)}</div>
-        <div class="ob-step-block"><h3>Estilo de estudo</h3>${choiceCards('style', [
-          { value: 'Teoria', detail: 'Bases conceptuais e fundamentos.', icon: '<path d="M4 5h16v14H4zM8 9h8M8 13h6"/>' },
-          { value: 'Exercícios práticos', detail: 'Aprender fazendo e resolvendo.', icon: '<path d="m4 16 6-6 4 4 6-8M15 6h5v5"/>' },
-          { value: 'Mistura', detail: 'Teoria e prática em equilíbrio.', icon: '<circle cx="9" cy="9" r="4"/><rect x="12" y="12" width="8" height="8" rx="2"/>' },
-        ], d.learningStyle.style)}</div>
-        <div class="ob-step-block"><h3>Casos clínicos</h3>${choiceCards('clinicalCases', [
-          { value: 'Sim', detail: 'Quero praticar com casos simulados.', icon: '<path d="M9 3h6v3H9zM10 6v12a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2V6"/>' },
-          { value: 'Não', detail: 'Prefiro focar no conteúdo teórico.', icon: '<path d="M6 5h12M6 12h12M6 19h8"/>' },
-        ], d.learningStyle.clinicalCases)}</div>
-        <div class="ob-step-block"><h3>Tempo diário (minutos)</h3>${field('Minutos por dia', 'dailyMinutes', d.learningStyle.dailyMinutes, 'number')}</div>
-        <div class="ob-step-block"><h3>Horário habitual</h3>${choiceCards('schedule', ['Manhã', 'Tarde', 'Noite', 'Madrugada'], d.learningStyle.schedule)}</div>`;
-    }
-    if (step === 7) {
-      return `<div class="ob-step-block"><h3>Objectivos académicos <b>*</b></h3><p class="ob-tip">Selecione as suas metas e marque com ★ as que são prioritárias.</p>
-        <div class="ob-goals-grid">
-          ${GOALS.map((goal, index) => {
-            const selected = (d.goals.selected || []).includes(goal);
-            const priority = (d.goals.top || []).includes(goal);
-            return `<div class="ob-goal-card${selected ? ' is-selected' : ''}${priority ? ' is-priority' : ''}">
-              <input class="ob-goal-check" type="checkbox" id="goal-${index}" name="goals" value="${escapeHtml(goal)}"${selected ? ' checked' : ''} hidden />
-              <input type="checkbox" name="topGoals" value="${escapeHtml(goal)}"${priority ? ' checked' : ''} hidden />
-              <label for="goal-${index}">
-                <span class="ob-goal-card__icon">${iconSvg(GOAL_ICON_PATHS[index])}</span>
-                <span class="ob-goal-card__text"><strong>${escapeHtml(goal)}</strong><small>${escapeHtml(GOALS_DETAILS[goal] || '')}</small></span>
-              </label>
-              <button type="button" class="ob-goal-card__priority${priority ? ' is-active' : ''}" data-priority-goal="${escapeHtml(goal)}">★ Prioritário</button>
-            </div>`;
-          }).join('')}
-        </div></div>
-        ${field('Outro objectivo (opcional)', 'otherGoal', d.goals.otherGoal)}`;
-    }
-    if (step === 8) {
-      return `<div class="ob-step-block"><h3>Tom de comunicação</h3>${choiceCards('tone', TONE_RICH, d.interaction.tone)}</div>
-        <div class="ob-step-block"><h3>Formato das respostas</h3>${choiceCards('format', DEPTH_RICH.map((item) => ({ ...item, value: item.value === 'Aprofundadas' ? 'Detalhadas' : item.value })), d.interaction.format)}</div>
-        <div class="ob-step-block"><h3>Modo preferencial</h3>${choiceCards('mode', [
-          { value: 'Voz', detail: 'Escutar explicações em voz alta.', icon: '<path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3ZM5 11a7 7 0 0 0 14 0M12 18v3"/>' },
-          { value: 'Texto', detail: 'Ler respostas com calma.', icon: '<path d="M5 4h14v16H5zM9 9h6M9 13h6"/>' },
-          { value: 'Ambos', detail: 'Alternar entre voz e texto.', icon: '<path d="M4 6h10M4 12h16M4 18h10M16 4v8"/>' },
-        ], d.interaction.mode)}</div>
-        <div class="ob-step-block"><h3>Idioma</h3>${choiceCards('language', ['Português (PT)', 'Português (BR)'], d.interaction.language)}</div>
-        <div class="ob-step-block"><h3>Velocidade da voz</h3>${choiceCards('speed', ['Lenta 0.85x', 'Normal 1.0x', 'Rápida 1.2x'], d.interaction.speed)}</div>
-        <div class="ob-step-block"><h3>Estilo de orientação</h3>${choiceCards('tutorStyle', ['Professor', 'Orientador', 'Assistente'], d.interaction.tutorStyle)}</div>
-        <div class="ob-step-block"><h3>Correcção</h3>${choiceCards('correction', ['Directa', 'Explicativa'], d.interaction.correction)}</div>`;
-    }
-    if (step === 9) {
-      return `<div class="ob-step-block"><h3>Áreas de maior interesse <b>*</b></h3><p class="ob-tip">Estas áreas ganham destaque nos exemplos e recomendações do seu assistente.</p><div class="ob-interest-grid">${INTERESTS.map((value) => `
-        <label class="ob-interest"><input type="checkbox" name="interests" value="${escapeHtml(value)}"${(d.interests.areas || []).includes(value) ? ' checked' : ''} />
-          <span class="ob-interest__icon">${iconSvg(INTEREST_ICONS[value])}</span>
-          <span class="ob-interest__label">${escapeHtml(value)}</span>
-          <span class="ob-choice__check" aria-hidden="true">✓</span>
-        </label>`).join('')}</div></div>`;
-    }
-    return reviewMarkup();
-  }
-
-  function reviewMarkup() {
-    const d = onboarding.data;
-    const show = (value) => escapeHtml(Array.isArray(value) ? value.join(', ') : (value || 'Não informado'));
-    const card = (title, editSteps, rows) => `<section class="ob-summary__block">
-      <header><h3>${title}</h3><div>${editSteps.map((s) => `<button type="button" data-edit-step="${s}">Editar</button>`).join('')}</div></header>
-      <dl>${rows.map(([label, value]) => `<div><dt>${escapeHtml(label)}</dt><dd>${show(value)}</dd></div>`).join('')}</dl>
-    </section>`;
-    return `<div class="ob-review">
-      ${card('Dados Pessoais', [2], [['Nome', d.personal.fullName], ['Preferido', d.personal.preferredName], ['Localização', [d.personal.city, d.personal.country].filter(Boolean).join(', ')], ['Idioma', d.personal.language]])}
-      ${card('Formação', [3, 4, 5], [['Curso', d.academic.course], ['Ano', d.academic.year], ['Disciplinas', d.trajectory.subjects], ['Dificuldades', d.trajectory.difficultSubjects], ['Nível', d.skills.knowledgeLevel]])}
-      ${card('Preferências', [6, 7, 8, 9], [['Explicações', d.learningStyle.depth], ['Estilo', d.learningStyle.style], ['Objectivos', d.goals.top?.length ? d.goals.top : d.goals.selected], ['Tom', d.interaction.tone], ['Modo', d.interaction.mode], ['Interesses', d.interests.areas]])}
-      <label class="ob-consent"><input type="checkbox" name="terms"${onboarding.termsAccepted ? ' checked' : ''} /><span>Aceito os termos de uso e autorizo a personalização do Assistente com os meus dados. *</span></label>
-    </div>`;
-  }
-
-  function collect() {
+  function collectCurrentView() {
     const form = rootElement.querySelector('[data-ob-form]');
     if (!form) return;
-    const section = sectionForStep();
-    if (step === 1) {
-      onboarding.consent = Boolean(form.querySelector('[name="consent"]')?.checked);
+
+    if (viewMode === 'review') {
+      onboarding.termsAccepted = Boolean(form.querySelector('[name="termsAccepted"]')?.checked);
       return;
     }
-    if (step === 10) {
-      onboarding.termsAccepted = Boolean(form.querySelector('[name="terms"]')?.checked);
-      return;
-    }
-    if (!section) return;
+
     const data = new FormData(form);
-    const values = Object.fromEntries(data.entries());
-    const group = (name) => [...form.querySelectorAll(`[name="${name}"]:checked`)].map((input) => input.value);
-    const target = onboarding.data[section] || {};
-    if (step === 4) {
-      Object.assign(target, {
-        subjects: group('subjects'),
-        bestSubjects: group('bestSubjects'),
-        difficultSubjects: group('difficultSubjects'),
-        researchExperience: values.researchExperience || '',
-        examPrep: String(values.examPrep || '').trim(),
+    const val = (name) => String(data.get(name) || '').trim();
+    const checked = (name) => [...form.querySelectorAll(`[name="${name}"]:checked`)].map((input) => input.value);
+
+    if (step === 1) {
+      onboarding.data.identity = {
+        ...onboarding.data.identity,
+        fullName: val('fullName'),
+        preferredName: val('preferredName'),
+        country: val('country'),
+        academicLocation: val('academicLocation'),
+        field: val('field'),
+        course: val('course'),
+        customCourse: val('customCourse'),
+        institution: val('institution'),
+        year: val('year'),
+        studyMode: val('studyMode'),
+      };
+    } else if (step === 2) {
+      onboarding.data.trajectory = {
+        ...onboarding.data.trajectory,
+        currentSubjects: checked('currentSubjects'),
+        studiedTopics: checked('studiedTopics'),
+        difficultSubjects: checked('difficultSubjects'),
+        supportAreas: checked('supportAreas'),
+      };
+    } else if (step === 3) {
+      const subjectLevels = {};
+      form.querySelectorAll('[data-subject-level-row]').forEach((row) => {
+        const subject = row.dataset.subjectLevelRow;
+        const chosen = row.querySelector('input[type="radio"]:checked')?.value;
+        if (subject && chosen) subjectLevels[subject] = chosen;
       });
+      onboarding.data.skills = {
+        ...onboarding.data.skills,
+        generalLevel: val('generalLevel'),
+        subjectLevels,
+        masteredSkills: checked('masteredSkills'),
+        skillsToImprove: checked('skillsToImprove'),
+        practicalExperience: val('practicalExperience'),
+      };
+    } else if (step === 4) {
+      onboarding.data.learning = {
+        ...onboarding.data.learning,
+        methodology: val('methodology'),
+        formats: checked('formats'),
+        explanationDepth: val('explanationDepth'),
+        learningPace: val('learningPace'),
+        clinicalPracticeInterest: val('clinicalPracticeInterest'),
+      };
     } else if (step === 5) {
-      Object.assign(target, {
-        knowledgeLevel: values.knowledgeLevel || '',
-        strongAreas: group('strongAreas'),
-        improveAreas: group('improveAreas'),
-        clinicalExperience: values.clinicalExperience || '',
-        digitalFamiliarity: values.digitalFamiliarity || '',
-      });
-    } else if (step === 7) {
-      Object.assign(target, {
-        selected: group('goals'),
-        top: group('topGoals'),
-        otherGoal: String(values.otherGoal || '').trim(),
-      });
-    } else if (step === 9) {
-      Object.assign(target, { areas: group('interests') });
-    } else {
-      Object.assign(target, values);
+      onboarding.data.goals = {
+        ...onboarding.data.goals,
+        primaryGoals: checked('primaryGoals'),
+        examPrep: val('examPrep'),
+        examTarget: val('examTarget'),
+        competencyFocus: checked('competencyFocus'),
+        scientificResearch: val('scientificResearch'),
+        dailyStudyTime: val('dailyStudyTime'),
+        studySchedule: checked('studySchedule'),
+      };
+    } else if (step === 6) {
+      onboarding.data.assistant = {
+        ...onboarding.data.assistant,
+        language: val('language'),
+        interactionMode: val('interactionMode'),
+        communicationTone: val('communicationTone'),
+        guidanceStyle: val('guidanceStyle'),
+        responsePresentation: checked('responsePresentation'),
+      };
     }
-    onboarding.data[section] = target;
   }
 
-  function validate() {
-    const form = rootElement.querySelector('[data-ob-form]');
-    if (step === 1 && !onboarding.consent) return 'É necessário autorizar o questionário para continuar.';
-    if (step === 2 && (!onboarding.data.personal.fullName || !onboarding.data.personal.preferredName)) return 'Preencha os campos obrigatórios (*).';
-    if (step === 3 && (!onboarding.data.academic.field || !onboarding.data.academic.course)) return 'Selecione a área científica e o curso (*).';
-    if (step === 4 && !(onboarding.data.trajectory.subjects || []).length) return 'Selecione pelo menos uma disciplina (*).';
-    if (step === 5 && !onboarding.data.skills.knowledgeLevel) return 'Selecione o seu nível de conhecimento (*).';
-    if (step === 6 && (!onboarding.data.learningStyle.depth || !onboarding.data.learningStyle.format || !onboarding.data.learningStyle.style)) return 'Selecione explicações, formato e estilo (*).';
-    if (step === 7 && !(onboarding.data.goals.selected || []).length) return 'Selecione pelo menos um objectivo (*).';
-    if (step === 8 && (!onboarding.data.interaction.tone || !onboarding.data.interaction.format || !onboarding.data.interaction.mode)) return 'Selecione tom, formato e modo (*).';
-    if (step === 9 && !(onboarding.data.interests.areas || []).length) return 'Selecione pelo menos uma área de interesse (*).';
-    if (step === 10 && !onboarding.termsAccepted) return 'Aceite os termos de uso para finalizar (*).';
-    if (form && !form.reportValidity()) return 'Preencha os campos obrigatórios (*).';
+  function validateCurrentView() {
+    if (viewMode === 'review') {
+      if (!onboarding.termsAccepted) {
+        return 'Confirme a autorização para construir e activar o seu Perfil Académico Inteligente.';
+      }
+      return '';
+    }
+
+    const d = onboarding.data;
+    if (step === 1) {
+      if (!d.identity.fullName || !d.identity.preferredName) {
+        return 'Indique o seu nome completo e o nome pelo qual prefere ser tratado.';
+      }
+      if (!d.identity.field || !d.identity.course || !d.identity.year) {
+        return 'Selecione a área científica, o curso e o ano académico para continuar.';
+      }
+    } else if (step === 2) {
+      if (!(d.trajectory.currentSubjects || []).length) {
+        return 'Selecione pelo menos uma disciplina actualmente estudada.';
+      }
+    } else if (step === 3) {
+      if (!d.skills.generalLevel) {
+        return 'Selecione o seu nível de conhecimento geral.';
+      }
+    } else if (step === 4) {
+      if (!d.learning.methodology || !(d.learning.formats || []).length || !d.learning.explanationDepth) {
+        return 'Selecione a preferência metodológica, pelo menos um formato e o nível de profundidade.';
+      }
+    } else if (step === 5) {
+      if (!(d.goals.primaryGoals || []).length) {
+        return 'Selecione pelo menos um objectivo académico prioritário.';
+      }
+    } else if (step === 6) {
+      const a = d.assistant;
+      if (!a.language || !a.interactionMode || !a.communicationTone || !a.guidanceStyle) {
+        return 'Selecione idioma, modo de interação, tom de comunicação e estilo de orientação.';
+      }
+    }
     return '';
   }
 
-  function persist(nextStep) {
-    collect();
-    onboarding.currentStep = Math.min(TOTAL_STEPS, Math.max(1, nextStep));
-    saveOnboarding(user.id, onboarding);
+  function persistDraft({ syncRemote = false } = {}) {
+    collectCurrentView();
+    onboarding.currentStep = step;
+    onboarding.reviewMode = viewMode === 'review';
+    saveOnboarding(user.id, onboarding, { syncRemote, emitEvent: false });
   }
 
-  async function finish() {
-    collect();
-    onboarding.currentStep = TOTAL_STEPS;
-    onboarding.structuredProfile = buildStructuredProfile(onboarding.data);
-    onboarding.completed = true;
-
-    const styleMap = { 'Lenta 0.85x': 0.85, 'Normal 1.0x': 1, 'Rápida 1.2x': 1.2 };
-    voiceStore.setSpeechRate(styleMap[onboarding.data.interaction.speed] || 1);
-    if (String(onboarding.data.personal.language || '').includes('BR')) voiceStore.setVoiceLocale('pt-BR');
-    else voiceStore.setVoiceLocale('pt-PT');
-    voiceStore.setTtsEnabled(['Voz', 'Ambos'].includes(onboarding.data.interaction.mode));
-
-    const session = authStore.getState();
-    if (session.accessToken && onboarding.data.personal.fullName) {
-      authStore.setSession({
-        accessToken: session.accessToken,
-        user: { ...(session.user || {}), name: onboarding.data.personal.preferredName || onboarding.data.personal.fullName },
-      });
-    }
-
-    saveOnboarding(user.id, onboarding);
-    updateUserProfile({
-      name: onboarding.data.personal.preferredName || onboarding.data.personal.fullName || user.name,
-      avatarUrl: onboarding.data.personal.avatarUrl || '',
-      onboarding,
-    });
-    await syncOnboarding(user.id, onboarding);
-    showSuccess = true;
-    render();
-  }
-
-  function visualMarkup() {
-    const insight = STEP_INSIGHTS[step] || STEP_INSIGHTS[1];
-    const d = onboarding.data;
-    const name = d.personal.preferredName || d.personal.fullName || 'Por definir';
-    const avatar = d.personal.avatarUrl
-      ? `<img src="${escapeHtml(d.personal.avatarUrl)}" alt="Foto de perfil" />`
-      : escapeHtml(name.slice(0, 1).toUpperCase());
-    const item = (label, value) => `<div><small>${label}</small><strong>${escapeHtml(value || 'Por definir')}</strong></div>`;
-    return `<article class="ob-editorial ob-editorial--live">
-      <header class="ob-editorial__head">
-        <span class="ob-editorial__art ob-editorial__art--${step}">${iconSvg(GOAL_ICON_PATHS[(step - 1) % GOAL_ICON_PATHS.length])}</span>
-        <span class="ob-editorial__tag">Etapa ${step} de 10</span>
-      </header>
-      <h2>${STEP_TITLES[step - 1]}</h2>
-      <p>${insight.text}</p>
-      <div class="ob-editorial__points">
-        ${insight.points.map((point, index) => `<div><span>${index === 0 ? '✦' : '✓'}</span><strong>${point}</strong></div>`).join('')}
-      </div>
-      <section class="ob-live" aria-label="Pré-visualização do perfil">
-        <span class="ob-live__label">Pré-visualização do Seu Perfil</span>
-        <div class="ob-live__body">
-          <div class="ob-live__identity" data-live-identity><span class="ob-live__avatar">${avatar}</span><div><small>Perfil</small><strong>${escapeHtml(name)}</strong></div></div>
-          <div class="ob-live__grid">
-            ${item('Curso / Ano', [d.academic.course, d.academic.year].filter(Boolean).join(' • '))}
-            ${item('Nível', d.skills.knowledgeLevel)}
-            ${item('Estilo', d.learningStyle.style || d.learningStyle.depth)}
-            ${item('Tom', d.interaction.tone)}
-          </div>
-        </div>
-      </section>
-      <footer class="ob-editorial__foot"><span class="ob-editorial__mark">CRIZA</span><small>• Perfil Inteligente</small></footer>
-    </article>`;
-  }
-
-  function render() {
-    if (showSuccess) {
-      rootElement.innerHTML = `
-        <div class="page ob-page ob-page--success">
-          <div class="ob-success">
-            <span class="ob-success__check">✓</span>
-            <h1>Perfil Construído com Sucesso!</h1>
-            <p>O seu Assistente CRIZA já está preparado para estudar consigo.</p>
-            <div class="ob-success__logo"><img src="/criza-logo.png" alt="Logótipo CRIZA" /></div>
-            <div class="ob-success__summary">
-              ${Object.entries(onboarding.structuredProfile || {}).map(([group, values]) => {
-                const text = Object.entries(values || {})
-                  .map(([key, value]) => (Array.isArray(value) ? value.join(', ') : value))
-                  .filter(Boolean)
-                  .slice(0, 3)
-                  .join(' • ');
-                return `<span><strong>${escapeHtml(group)}</strong>${escapeHtml(text || 'Personalizado')}</span>`;
-              }).join('')}
-            </div>
-            <button type="button" class="ob-next" data-ob-enter>Acessar a Plataforma →</button>
-          </div>
-        </div>`;
-      rootElement.querySelector('[data-ob-enter]').addEventListener('click', () => navigate('/'));
+  async function finalizeOnboarding() {
+    collectCurrentView();
+    const err = validateCurrentView();
+    if (err) {
+      errorMessage = err;
+      render();
       return;
     }
 
-    const percent = Math.round((step / TOTAL_STEPS) * 100);
-    const stepper = Array.from({ length: TOTAL_STEPS }, (_, index) => {
-      const number = index + 1;
-      return `<span class="ob-stepper__item${number === step ? ' is-active' : ''}${number < step ? ' is-done' : ''}"><i>${number < step ? '✓' : number}</i>${number < TOTAL_STEPS ? '<b></b>' : ''}</span>`;
+    clearTimeout(saveTimer);
+    onboarding.currentStep = TOTAL_STEPS;
+    onboarding.reviewMode = false;
+    onboarding.completed = true;
+    onboarding.structuredProfile = buildStructuredProfile(onboarding.data);
+
+    const a = onboarding.data.assistant;
+    if (String(a.language || '').includes('BR')) voiceStore.setVoiceLocale('pt-BR');
+    else voiceStore.setVoiceLocale('pt-PT');
+    voiceStore.setTtsEnabled(['Voz', 'Ambos'].includes(a.interactionMode));
+
+    const displayName = onboarding.data.identity.preferredName || onboarding.data.identity.fullName || user.name;
+    const session = authStore.getState();
+    if (session.accessToken && displayName) {
+      authStore.setSession({
+        accessToken: session.accessToken,
+        user: { ...(session.user || {}), name: displayName },
+      });
+    }
+
+    saveOnboarding(user.id, onboarding, { syncRemote: false, emitEvent: true });
+    updateUserProfile({ name: displayName, onboarding });
+    await syncOnboarding(user.id, onboarding, { email: user.email, name: displayName });
+
+    viewMode = 'success';
+    errorMessage = '';
+    render();
+  }
+
+  function renderStepBody() {
+    const d = onboarding.data;
+
+    if (step === 1) {
+      const id = d.identity;
+      return `
+        <div class="ob-grid-2">
+          ${textField('Nome completo', 'fullName', id.fullName, { placeholder: 'O seu nome completo', required: true })}
+          ${textField('Nome preferido', 'preferredName', id.preferredName, { placeholder: 'Como o CRIZA AI o deve tratar', required: true })}
+        </div>
+        <div class="ob-grid-2">
+          ${textField('País', 'country', id.country, { placeholder: 'Ex.: Angola, Portugal, Brasil' })}
+          ${textField('Localização académica', 'academicLocation', id.academicLocation, { placeholder: 'Cidade ou província de estudo' })}
+        </div>
+        <div class="ob-grid-3">
+          <label class="ob-field">
+            <span class="ob-field__label">Área científica<b>*</b></span>
+            <select name="field" required>${selectOptions(FIELDS, id.field, 'Selecionar área')}</select>
+          </label>
+          <label class="ob-field">
+            <span class="ob-field__label">Curso<b>*</b></span>
+            <select name="course" required>${selectOptions(COURSES, id.course, 'Selecionar curso')}</select>
+          </label>
+          ${textField('Instituição de ensino', 'institution', id.institution, { placeholder: 'Universidade ou faculdade' })}
+        </div>
+        ${id.course === 'Outro' ? `<div class="ob-grid-2">${textField('Especifique o curso', 'customCourse', id.customCourse, { placeholder: 'Nome do curso' })}</div>` : ''}
+        <div class="ob-grid-2">
+          <label class="ob-field">
+            <span class="ob-field__label">Ano académico<b>*</b></span>
+            <select name="year" required>${selectOptions(YEARS, id.year, 'Selecionar ano')}</select>
+          </label>
+          <div class="ob-field">
+            <span class="ob-field__label">Regime de estudo</span>
+            ${segmentedControl('studyMode', STUDY_MODES, id.studyMode)}
+          </div>
+        </div>
+      `;
+    }
+
+    if (step === 2) {
+      const tr = d.trajectory;
+      const presets = courseSubjects(d.identity.course);
+      const activeList = uniqueMerge(presets, tr.currentSubjects);
+      const studiedList = uniqueMerge(STUDIED_TOPICS_PRESETS, tr.studiedTopics);
+      const difficultList = uniqueMerge([...(tr.currentSubjects || []), ...presets], tr.difficultSubjects);
+      const supportList = uniqueMerge(SUPPORT_AREA_PRESETS, tr.supportAreas);
+
+      return `
+        <div class="ob-section">
+          <div class="ob-section__head">
+            <span class="ob-section__label">Disciplinas actualmente estudadas<b>*</b></span>
+            <span class="ob-section__hint">Selecione uma ou mais disciplinas do seu semestre.</span>
+          </div>
+          ${optionBlocks('currentSubjects', activeList, tr.currentSubjects, 'checkbox', 'ob-grid-3')}
+          <div class="ob-custom-row">
+            <button type="button" class="ob-add-btn" data-add-item="currentSubjects">+ Adicionar disciplina</button>
+          </div>
+        </div>
+
+        <div class="ob-section">
+          <div class="ob-section__head">
+            <span class="ob-section__label">Disciplinas com maiores dificuldades</span>
+            <span class="ob-section__hint">Opcional — orienta o reforço nos exemplos e explicações.</span>
+          </div>
+          ${optionBlocks('difficultSubjects', difficultList, tr.difficultSubjects, 'checkbox', 'ob-grid-3')}
+          <div class="ob-custom-row">
+            <button type="button" class="ob-add-btn" data-add-item="difficultSubjects">+ Adicionar disciplina</button>
+          </div>
+        </div>
+
+        <div class="ob-grid-2">
+          <div class="ob-section">
+            <div class="ob-section__head">
+              <span class="ob-section__label">Conteúdos já estudados</span>
+            </div>
+            ${optionBlocks('studiedTopics', studiedList, tr.studiedTopics, 'checkbox', 'ob-grid-2')}
+            <div class="ob-custom-row">
+              <button type="button" class="ob-add-btn" data-add-item="studiedTopics">+ Adicionar conteúdo</button>
+            </div>
+          </div>
+
+          <div class="ob-section">
+            <div class="ob-section__head">
+              <span class="ob-section__label">Áreas que necessitam de acompanhamento</span>
+            </div>
+            ${optionBlocks('supportAreas', supportList, tr.supportAreas, 'checkbox', 'ob-grid-2')}
+            <div class="ob-custom-row">
+              <button type="button" class="ob-add-btn" data-add-item="supportAreas">+ Adicionar área</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    if (step === 3) {
+      const sk = d.skills;
+      const subjectPool = uniqueMerge(d.trajectory.currentSubjects || [], d.trajectory.difficultSubjects || []);
+      const masteredList = uniqueMerge(MASTERED_SKILLS_PRESETS, sk.masteredSkills);
+      const improveList = uniqueMerge(IMPROVE_SKILLS_PRESETS, sk.skillsToImprove);
+
+      return `
+        <div class="ob-section">
+          <div class="ob-section__head">
+            <span class="ob-section__label">Nível de conhecimento geral<b>*</b></span>
+            <span class="ob-section__hint">Define o ponto de partida das explicações.</span>
+          </div>
+          ${optionBlocks('generalLevel', LEVELS, sk.generalLevel, 'radio', 'ob-grid-3')}
+        </div>
+
+        ${subjectPool.length ? `
+          <div class="ob-section">
+            <div class="ob-section__head">
+              <span class="ob-section__label">Nível por disciplina seleccionada</span>
+              <span class="ob-section__hint">Opcional — ajuste apenas onde quiser maior precisão.</span>
+            </div>
+            <div class="ob-matrix">
+              ${subjectPool.map((subject, idx) => {
+                const currentLvl = sk.subjectLevels?.[subject] || '';
+                return `<div class="ob-matrix__row" data-subject-level-row="${escapeHtml(subject)}">
+                  <span class="ob-matrix__subject" title="${escapeHtml(subject)}">${escapeHtml(subject)}</span>
+                  <div class="ob-matrix__levels">
+                    ${['Básico', 'Intermédio', 'Avançado'].map((lvl) => `
+                      <label>
+                        <input type="radio" name="subjectLevel_${idx}" value="${lvl}"${currentLvl === lvl ? ' checked' : ''} />
+                        <span>${lvl}</span>
+                      </label>
+                    `).join('')}
+                  </div>
+                </div>`;
+              }).join('')}
+            </div>
+          </div>
+        ` : ''}
+
+        <div class="ob-grid-2">
+          <div class="ob-section">
+            <div class="ob-section__head">
+              <span class="ob-section__label">Competências que já domina</span>
+            </div>
+            ${optionBlocks('masteredSkills', masteredList, sk.masteredSkills, 'checkbox', 'ob-grid-2')}
+            <div class="ob-custom-row">
+              <button type="button" class="ob-add-btn" data-add-item="masteredSkills">+ Adicionar competência</button>
+            </div>
+          </div>
+
+          <div class="ob-section">
+            <div class="ob-section__head">
+              <span class="ob-section__label">Áreas que pretende melhorar</span>
+            </div>
+            ${optionBlocks('skillsToImprove', improveList, sk.skillsToImprove, 'checkbox', 'ob-grid-2')}
+            <div class="ob-custom-row">
+              <button type="button" class="ob-add-btn" data-add-item="skillsToImprove">+ Adicionar área</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="ob-section">
+          <div class="ob-section__head">
+            <span class="ob-section__label">Experiência prática, clínica ou laboratorial</span>
+          </div>
+          ${optionBlocks('practicalExperience', PRACTICAL_EXPERIENCES, sk.practicalExperience, 'radio', 'ob-grid-4')}
+        </div>
+      `;
+    }
+
+    if (step === 4) {
+      const lr = d.learning;
+      return `
+        <div class="ob-section">
+          <div class="ob-section__head">
+            <span class="ob-section__label">Preferência metodológica<b>*</b></span>
+          </div>
+          ${optionBlocks('methodology', METHODOLOGIES, lr.methodology, 'radio', 'ob-grid-3')}
+        </div>
+
+        <div class="ob-section">
+          <div class="ob-section__head">
+            <span class="ob-section__label">Formatos preferidos<b>*</b></span>
+            <span class="ob-section__hint">Selecione um ou mais formatos de apoio.</span>
+          </div>
+          ${optionBlocks('formats', FORMATS, lr.formats, 'checkbox', 'ob-grid-4')}
+        </div>
+
+        <div class="ob-grid-2">
+          <div class="ob-section">
+            <div class="ob-section__head">
+              <span class="ob-section__label">Nível de profundidade das explicações<b>*</b></span>
+            </div>
+            ${optionBlocks('explanationDepth', DEPTHS, lr.explanationDepth, 'radio', 'ob-grid-1')}
+          </div>
+
+          <div class="ob-section">
+            <div class="ob-section__head">
+              <span class="ob-section__label">Ritmo de aprendizagem</span>
+            </div>
+            ${optionBlocks('learningPace', PACES, lr.learningPace, 'radio', 'ob-grid-1')}
+          </div>
+        </div>
+
+        <div class="ob-section">
+          <div class="ob-section__head">
+            <span class="ob-section__label">Interesse em casos clínicos e exercícios de aplicação</span>
+          </div>
+          ${optionBlocks('clinicalPracticeInterest', CLINICAL_INTERESTS, lr.clinicalPracticeInterest, 'radio', 'ob-grid-3')}
+        </div>
+      `;
+    }
+
+    if (step === 5) {
+      const gl = d.goals;
+      return `
+        <div class="ob-section">
+          <div class="ob-section__head">
+            <span class="ob-section__label">Objectivos académicos prioritários<b>*</b></span>
+            <span class="ob-section__hint">Selecione os focos principais do seu estudo.</span>
+          </div>
+          ${optionBlocks('primaryGoals', PRIMARY_GOALS, gl.primaryGoals, 'checkbox', 'ob-grid-3')}
+        </div>
+
+        <div class="ob-grid-2">
+          <div class="ob-section">
+            <div class="ob-section__head">
+              <span class="ob-section__label">Preparação para exames</span>
+            </div>
+            ${optionBlocks('examPrep', EXAM_PREPS, gl.examPrep, 'radio', 'ob-grid-2')}
+            ${textField('Exame ou prova específica (opcional)', 'examTarget', gl.examTarget, { placeholder: 'Ex.: Anatomia I, exame de acesso...' })}
+          </div>
+
+          <div class="ob-section">
+            <div class="ob-section__head">
+              <span class="ob-section__label">Desenvolvimento de competências</span>
+            </div>
+            ${optionBlocks('competencyFocus', COMPETENCY_FOCUS, gl.competencyFocus, 'checkbox', 'ob-grid-2')}
+          </div>
+        </div>
+
+        <div class="ob-grid-3">
+          <div class="ob-section">
+            <div class="ob-section__head">
+              <span class="ob-section__label">Investigação científica</span>
+            </div>
+            ${optionBlocks('scientificResearch', SCIENTIFIC_RESEARCH, gl.scientificResearch, 'radio', 'ob-grid-1')}
+          </div>
+
+          <div class="ob-section">
+            <div class="ob-section__head">
+              <span class="ob-section__label">Tempo disponível para estudar</span>
+            </div>
+            ${optionBlocks('dailyStudyTime', DAILY_TIME, gl.dailyStudyTime, 'radio', 'ob-grid-1')}
+          </div>
+
+          <div class="ob-section">
+            <div class="ob-section__head">
+              <span class="ob-section__label">Horários habituais de estudo</span>
+            </div>
+            ${optionBlocks('studySchedule', STUDY_SCHEDULES, gl.studySchedule, 'checkbox', 'ob-grid-1')}
+          </div>
+        </div>
+      `;
+    }
+
+    const as = d.assistant;
+    return `
+      <div class="ob-grid-2">
+        <div class="ob-section">
+          <div class="ob-section__head">
+            <span class="ob-section__label">Idioma preferencial<b>*</b></span>
+          </div>
+          ${optionBlocks('language', LANGUAGES, as.language, 'radio', 'ob-grid-2')}
+        </div>
+
+        <div class="ob-section">
+          <div class="ob-section__head">
+            <span class="ob-section__label">Modo de interação<b>*</b></span>
+          </div>
+          ${optionBlocks('interactionMode', INTERACTION_MODES, as.interactionMode, 'radio', 'ob-grid-3')}
+        </div>
+      </div>
+
+      <div class="ob-grid-2">
+        <div class="ob-section">
+          <div class="ob-section__head">
+            <span class="ob-section__label">Tom de comunicação<b>*</b></span>
+          </div>
+          ${optionBlocks('communicationTone', COMMUNICATION_TONES, as.communicationTone, 'radio', 'ob-grid-2')}
+        </div>
+
+        <div class="ob-section">
+          <div class="ob-section__head">
+            <span class="ob-section__label">Estilo de orientação<b>*</b></span>
+          </div>
+          ${optionBlocks('guidanceStyle', GUIDANCE_STYLES, as.guidanceStyle, 'radio', 'ob-grid-1')}
+        </div>
+      </div>
+
+      <div class="ob-section">
+        <div class="ob-section__head">
+          <span class="ob-section__label">Preferências de apresentação das respostas</span>
+          <span class="ob-section__hint">Opcional — define a estrutura visual das explicações.</span>
+        </div>
+        ${optionBlocks('responsePresentation', RESPONSE_PRESENTATIONS, as.responsePresentation, 'checkbox', 'ob-grid-4')}
+      </div>
+    `;
+  }
+
+  function renderReviewBody() {
+    const d = onboarding.data;
+    const fmt = (val) => {
+      if (Array.isArray(val)) return val.length ? escapeHtml(val.join(', ')) : 'Opcional (não definido)';
+      if (val && typeof val === 'object') {
+        const entries = Object.entries(val);
+        return entries.length ? escapeHtml(entries.map(([k, v]) => `${k}: ${v}`).join(' · ')) : 'Conforme nível geral';
+      }
+      return val ? escapeHtml(val) : 'Opcional (não definido)';
+    };
+
+    const courseDisplay = d.identity.course === 'Outro' && d.identity.customCourse
+      ? d.identity.customCourse
+      : d.identity.course;
+
+    const categories = [
+      {
+        title: '1. Identidade e Contexto Académico',
+        stepId: 1,
+        rows: [
+          ['Nome', [d.identity.fullName, d.identity.preferredName ? `(${d.identity.preferredName})` : ''].filter(Boolean).join(' ')],
+          ['Localização', [d.identity.academicLocation, d.identity.country].filter(Boolean).join(', ')],
+          ['Curso e ano', [courseDisplay, d.identity.year].filter(Boolean).join(' · ')],
+          ['Instituição / Regime', [d.identity.institution, d.identity.studyMode].filter(Boolean).join(' · ')],
+        ],
+      },
+      {
+        title: '2. Percurso e Disciplinas',
+        stepId: 2,
+        rows: [
+          ['Disciplinas activas', d.trajectory.currentSubjects],
+          ['Maiores dificuldades', d.trajectory.difficultSubjects],
+          ['Conteúdos estudados', d.trajectory.studiedTopics],
+          ['Acompanhamento', d.trajectory.supportAreas],
+        ],
+      },
+      {
+        title: '3. Conhecimentos e Competências',
+        stepId: 3,
+        rows: [
+          ['Nível geral', d.skills.generalLevel],
+          ['Por disciplina', d.skills.subjectLevels],
+          ['Domina / Melhorar', [
+            ...(d.skills.masteredSkills || []),
+            ...((d.skills.skillsToImprove || []).map((x) => `Reforçar: ${x}`)),
+          ]],
+          ['Experiência prática', d.skills.practicalExperience],
+        ],
+      },
+      {
+        title: '4. Preferências de Aprendizagem',
+        stepId: 4,
+        rows: [
+          ['Metodologia', d.learning.methodology],
+          ['Formatos', d.learning.formats],
+          ['Profundidade / Ritmo', [d.learning.explanationDepth, d.learning.learningPace].filter(Boolean).join(' · ')],
+          ['Casos clínicos', d.learning.clinicalPracticeInterest],
+        ],
+      },
+      {
+        title: '5. Objectivos e Rotina Académica',
+        stepId: 5,
+        rows: [
+          ['Objectivos prioritários', d.goals.primaryGoals],
+          ['Exames', [d.goals.examPrep, d.goals.examTarget].filter(Boolean).join(' — ')],
+          ['Investigação', d.goals.scientificResearch],
+          ['Tempo / Horários', [d.goals.dailyStudyTime, ...(d.goals.studySchedule || [])].filter(Boolean).join(' · ')],
+        ],
+      },
+      {
+        title: '6. Personalização do Assistente',
+        stepId: 6,
+        rows: [
+          ['Idioma / Modo', [d.assistant.language, d.assistant.interactionMode].filter(Boolean).join(' · ')],
+          ['Tom', d.assistant.communicationTone],
+          ['Estilo de orientação', d.assistant.guidanceStyle],
+          ['Apresentação', d.assistant.responsePresentation],
+        ],
+      },
+    ];
+
+    return `
+      <div class="ob-review-grid">
+        ${categories.map((cat) => `
+          <section class="ob-review-section">
+            <header class="ob-review-section__head">
+              <h2>${escapeHtml(cat.title)}</h2>
+              <button type="button" class="ob-review-edit" data-jump-step="${cat.stepId}">Editar</button>
+            </header>
+            <dl class="ob-review-list">
+              ${cat.rows.map(([label, value]) => `<div><dt>${escapeHtml(label)}</dt><dd>${fmt(value)}</dd></div>`).join('')}
+            </dl>
+          </section>
+        `).join('')}
+      </div>
+      <label class="ob-consent">
+        <input type="checkbox" name="termsAccepted"${onboarding.termsAccepted ? ' checked' : ''} />
+        <span>Confirmo os dados do meu perfil académico e autorizo o CRIZA AI a utilizar estas preferências para personalizar explicações, exercícios e recomendações.</span>
+      </label>
+    `;
+  }
+
+  function render() {
+    if (viewMode === 'success') {
+      const id = onboarding.data.identity;
+      const lr = onboarding.data.learning;
+      const as = onboarding.data.assistant;
+      const preferred = id.preferredName || id.fullName || 'Estudante';
+      const course = id.course === 'Outro' && id.customCourse ? id.customCourse : id.course;
+
+      rootElement.innerHTML = `
+        <div class="page ob-page ob-page--success">
+          <div class="ob-success">
+            <div class="ob-success__badge" aria-hidden="true">✓</div>
+            <div>
+              <h1>Perfil académico configurado</h1>
+              <p>${escapeHtml(preferred)}, o CRIZA AI calibrou o seu perfil inteligente e adaptou os agentes ao seu percurso.</p>
+            </div>
+            <div class="ob-success__facts">
+              <div>
+                <small>Formação</small>
+                <strong>${escapeHtml([course, id.year].filter(Boolean).join(' · ') || 'Personalizado')}</strong>
+              </div>
+              <div>
+                <small>Profundidade e estilo</small>
+                <strong>${escapeHtml([lr.explanationDepth, lr.methodology].filter(Boolean).join(' · ') || 'Adaptativo')}</strong>
+              </div>
+              <div>
+                <small>Assistente</small>
+                <strong>${escapeHtml([as.guidanceStyle, as.communicationTone].filter(Boolean).join(' · ') || 'Personalizado')}</strong>
+              </div>
+              <div>
+                <small>Interacção</small>
+                <strong>${escapeHtml([as.interactionMode, as.language].filter(Boolean).join(' · ') || 'Texto')}</strong>
+              </div>
+            </div>
+            <div class="ob-success__actions">
+              <button type="button" class="ob-btn-next" data-ob-enter>Aceder à plataforma →</button>
+              <button type="button" class="ob-btn-back" data-ob-reopen-review>Rever respostas</button>
+            </div>
+          </div>
+        </div>
+      `;
+
+      rootElement.querySelector('[data-ob-enter]')?.addEventListener('click', () => navigate('/'));
+      rootElement.querySelector('[data-ob-reopen-review]')?.addEventListener('click', () => {
+        viewMode = 'review';
+        render();
+      });
+      return;
+    }
+
+    const activeMeta = viewMode === 'review'
+      ? {
+          title: 'Revisão do Perfil Académico',
+          description: 'Verifique o resumo organizado por categorias. Pode editar qualquer etapa antes de concluir.',
+        }
+      : STEPS[step - 1];
+
+    const progressCounter = viewMode === 'review'
+      ? 'Revisão final'
+      : `Etapa ${step} de ${TOTAL_STEPS}`;
+
+    const segments = STEPS.map((item) => {
+      const isActive = viewMode === 'step' && item.id === step;
+      const isDone = viewMode === 'review' || item.id < step || item.id <= highestReached && item.id !== step;
+      const canJump = viewMode === 'review' || item.id <= highestReached || onboarding.completed;
+      return `<button type="button" class="ob-step-segment${isActive ? ' is-active' : ''}${isDone ? ' is-done' : ''}" data-step-nav="${item.id}"${canJump ? '' : ' disabled'} title="${escapeHtml(item.short)}">
+        <span class="ob-step-segment__bar"></span>
+        <span class="ob-step-segment__label">${item.id}. ${escapeHtml(item.short)}</span>
+      </button>`;
     }).join('');
+
+    const exitLabel = onboarding.completed ? 'Voltar à plataforma' : 'Guardar e sair';
 
     rootElement.innerHTML = `
       <div class="page ob-page">
         <header class="ob-header">
-          <a class="ob-brand" href="/" data-route="/"><img src="/criza-logo.png" alt="Logótipo CRIZA" /><strong>CRIZA AI</strong></a>
-          <div class="ob-header__center">
-            <div class="ob-stepper">${stepper}</div>
-            <div class="ob-progress"><div class="ob-progress__track"><i style="width:${percent}%"></i></div><small>Etapa ${step} de ${TOTAL_STEPS} • ${percent}%</small></div>
-          </div>
-          <button type="button" class="ob-exit" data-ob-exit>Sair</button>
-        </header>
-        <main class="ob-main">
-          <div class="ob-layout">
-            <aside class="ob-visual">${visualMarkup()}</aside>
-            <div class="ob-card">
-              <div class="ob-card__eyebrow">Personalização Inteligente</div>
-              <h1>${STEP_TITLES[step - 1]}</h1>
-              <form class="ob-form" data-ob-form>
-                ${stepMarkup()}
-                ${message ? `<p class="ob-error">${escapeHtml(message)}</p>` : ''}
-                <footer class="ob-actions">
-                  <button type="button" class="ob-back" data-ob-back${step === 1 ? ' disabled' : ''}>← Anterior</button>
-                  <button type="button" class="ob-next" data-ob-next>${step === 1 ? 'Começar →' : step === TOTAL_STEPS ? 'Finalizar Cadastro ✓' : 'Continuar →'}</button>
-                </footer>
-              </form>
+          <div class="ob-header__inner">
+            <a class="ob-brand" href="/" data-ob-brand>
+              <img src="/criza-logo.png" alt="Logótipo CRIZA AI" />
+              <strong>CRIZA <span>AI</span></strong>
+            </a>
+
+            <div class="ob-progress-wrap" aria-label="Progresso do onboarding">
+              <div class="ob-progress-meta">
+                <strong>${escapeHtml(progressCounter)}</strong>
+                <span>${viewMode === 'review' ? 'Pronto para activar' : escapeHtml(activeMeta.short)}</span>
+              </div>
+              <div class="ob-progress-track">${segments}</div>
             </div>
+
+            <button type="button" class="ob-header__action" data-ob-exit>${exitLabel}</button>
+          </div>
+        </header>
+
+        <main class="ob-main">
+          <div class="ob-shell">
+            <div class="ob-step-head">
+              <h1>${escapeHtml(activeMeta.title)}</h1>
+              <p>${escapeHtml(activeMeta.description)}</p>
+            </div>
+
+            <form class="ob-form" data-ob-form novalidate>
+              ${viewMode === 'review' ? renderReviewBody() : renderStepBody()}
+
+              ${errorMessage ? `<div class="ob-error" role="alert">${escapeHtml(errorMessage)}</div>` : ''}
+
+              <footer class="ob-actions">
+                <span class="ob-actions__status" data-ob-save-status>Progresso guardado automaticamente</span>
+                <div class="ob-actions__btns">
+                  <button type="button" class="ob-btn-back" data-ob-back${viewMode === 'step' && step === 1 ? ' disabled' : ''}>← Anterior</button>
+                  ${hasReachedReview && viewMode === 'step' ? '<button type="button" class="ob-btn-back" data-ob-to-review>Ir para revisão</button>' : ''}
+                  <button type="button" class="ob-btn-next" data-ob-next>${viewMode === 'review' ? 'Concluir perfil ✓' : step === TOTAL_STEPS ? 'Rever e concluir →' : 'Continuar →'}</button>
+                </div>
+              </footer>
+            </form>
           </div>
         </main>
-      </div>`;
-    bind();
+      </div>
+    `;
+
+    bindEvents();
   }
 
-  function bind() {
-    rootElement.querySelector('[data-ob-exit]').addEventListener('click', async () => {
-      persist(step);
-      await logout();
-      authStore.clearSession();
-      navigate('/auth');
+  function bindEvents() {
+    rootElement.querySelector('[data-ob-brand]')?.addEventListener('click', (event) => {
+      event.preventDefault();
+      persistDraft({ syncRemote: true });
+      if (onboarding.completed) navigate('/');
     });
 
-    rootElement.querySelector('[data-ob-avatar]')?.addEventListener('click', () => rootElement.querySelector('[data-ob-avatar-input]')?.click());
-    rootElement.querySelector('[data-ob-avatar-input]')?.addEventListener('change', (event) => {
-      const file = event.target.files?.[0];
-      if (!file) return;
-      const image = new Image();
-      image.onload = () => {
-        const canvas = document.createElement('canvas');
-        canvas.width = 160;
-        canvas.height = 160;
-        canvas.getContext('2d').drawImage(image, 0, 0, 160, 160);
-        const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
-        const hidden = rootElement.querySelector('[data-ob-form] [name="avatarUrl"]');
-        if (hidden) hidden.value = dataUrl;
-        const preview = rootElement.querySelector('.ob-avatar-picker__preview');
-        if (preview) preview.innerHTML = `<img src="${dataUrl}" alt="Foto de perfil" />`;
-      };
-      image.src = URL.createObjectURL(file);
-    });
-
-    rootElement.querySelectorAll('[data-priority-goal]').forEach((button) => {
-      button.addEventListener('click', () => {
-        const card = button.closest('.ob-goal-card');
-        const selected = card?.querySelector('.ob-goal-check');
-        if (!selected?.checked) return;
-        const priority = card.querySelector('input[name="topGoals"]');
-        if (!priority) return;
-        priority.checked = !priority.checked;
-        card.classList.toggle('is-priority', priority.checked);
-        button.classList.toggle('is-active', priority.checked);
-      });
-    });
-
-    const form = rootElement.querySelector('[data-ob-form]');
-    form?.addEventListener('input', () => {
-      const read = (name) => String(form.querySelector(`[name="${name}"]`)?.value || '').trim();
-      const identity = rootElement.querySelector('[data-live-identity]');
-      if (identity) {
-        const name = read('preferredName') || read('fullName') || 'Por definir';
-        identity.querySelector('strong').textContent = name;
-        identity.querySelector('.ob-live__avatar').textContent = name.slice(0, 1).toUpperCase();
+    rootElement.querySelector('[data-ob-exit]')?.addEventListener('click', async () => {
+      persistDraft({ syncRemote: true });
+      if (onboarding.completed) {
+        navigate('/');
+      } else {
+        await logout();
+        authStore.clearSession();
+        navigate('/auth');
       }
-      const setLive = (index, value) => {
-        const element = rootElement.querySelectorAll('.ob-live__grid > div')[index];
-        if (element) element.querySelector('strong').textContent = value || 'Por definir';
-      };
-      setLive(0, [read('course'), read('year')].filter(Boolean).join(' • '));
-      setLive(1, read('knowledgeLevel'));
-      setLive(2, read('style') || read('depth'));
-      setLive(3, read('tone'));
     });
 
-    rootElement.querySelectorAll('[data-add-chip]').forEach((button) => {
-      button.addEventListener('click', () => {
-        const block = button.parentElement;
-        const group = block.querySelector('.ob-chips');
-        if (!group || block.querySelector('.ob-inline-add')) return;
-        const name = button.dataset.addChip;
-        const inline = document.createElement('div');
-        inline.className = 'ob-inline-add';
-        inline.innerHTML = `<input type="text" maxlength="60" placeholder="Escreva um item..." aria-label="Novo item" /><button type="button">Adicionar</button>`;
-        block.append(inline);
-        const input = inline.querySelector('input');
-        input.focus();
-        const confirm = () => {
-          const value = input.value.trim();
-          if (!value) { inline.remove(); return; }
-          const label = document.createElement('label');
-          label.className = 'ob-chip';
-          label.innerHTML = `<input type="checkbox" name="${name}" value="${escapeHtml(value)}" checked /><span>${escapeHtml(value)}</span>`;
-          group.append(label);
-          inline.remove();
-        };
-        inline.querySelector('button').addEventListener('click', confirm);
-        input.addEventListener('keydown', (event) => {
-          if (event.key === 'Enter') { event.preventDefault(); confirm(); }
-          if (event.key === 'Escape') inline.remove();
-        });
-      });
-    });
-
-    rootElement.querySelector('[data-ob-back]').addEventListener('click', () => {
-      if (step <= 1) return;
-      persist(step - 1);
-      step = onboarding.currentStep;
-      message = '';
-      render();
-    });
-    rootElement.querySelectorAll('[data-edit-step]').forEach((button) => {
-      button.addEventListener('click', () => {
-        const target = Number(button.dataset.editStep);
-        if (!Number.isFinite(target) || target < 1 || target > 9) return;
-        persist(target);
-        step = onboarding.currentStep;
-        message = '';
+    rootElement.querySelectorAll('[data-step-nav]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const target = Number(btn.dataset.stepNav);
+        if (!Number.isFinite(target) || target < 1 || target > TOTAL_STEPS) return;
+        persistDraft({ syncRemote: true });
+        step = target;
+        viewMode = 'step';
+        errorMessage = '';
         render();
       });
     });
-    rootElement.querySelector('[data-ob-next]').addEventListener('click', () => {
-      if (step === TOTAL_STEPS) { finish(); return; }
-      collect();
-      const error = validate();
-      if (error) { message = error; render(); return; }
-      persist(step + 1);
-      step = onboarding.currentStep;
-      message = '';
+
+    rootElement.querySelectorAll('[data-jump-step]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const target = Number(btn.dataset.jumpStep);
+        if (!Number.isFinite(target) || target < 1 || target > TOTAL_STEPS) return;
+        persistDraft({ syncRemote: true });
+        step = target;
+        viewMode = 'step';
+        errorMessage = '';
+        render();
+      });
+    });
+
+    rootElement.querySelector('[data-ob-to-review]')?.addEventListener('click', () => {
+      collectCurrentView();
+      const err = validateCurrentView();
+      if (err) {
+        errorMessage = err;
+        render();
+        return;
+      }
+      persistDraft({ syncRemote: true });
+      viewMode = 'review';
+      errorMessage = '';
       render();
+    });
+
+    rootElement.querySelector('[data-ob-back]')?.addEventListener('click', () => {
+      persistDraft({ syncRemote: true });
+      if (viewMode === 'review') {
+        viewMode = 'step';
+        step = TOTAL_STEPS;
+      } else if (step > 1) {
+        step -= 1;
+      }
+      errorMessage = '';
+      render();
+    });
+
+    rootElement.querySelector('[data-ob-next]')?.addEventListener('click', () => {
+      if (viewMode === 'review') {
+        finalizeOnboarding();
+        return;
+      }
+      collectCurrentView();
+      const err = validateCurrentView();
+      if (err) {
+        errorMessage = err;
+        render();
+        return;
+      }
+
+      errorMessage = '';
+      if (step < TOTAL_STEPS) {
+        step += 1;
+        highestReached = Math.max(highestReached, step);
+        persistDraft({ syncRemote: true });
+        render();
+      } else {
+        hasReachedReview = true;
+        viewMode = 'review';
+        persistDraft({ syncRemote: true });
+        render();
+      }
+    });
+
+    const form = rootElement.querySelector('[data-ob-form]');
+    form?.addEventListener('change', (event) => {
+      const target = event.target;
+      persistDraft({ syncRemote: false });
+      scheduleSync();
+
+      if (step === 1 && target?.name === 'course') {
+        render();
+      }
+    });
+
+    form?.addEventListener('input', (event) => {
+      if (event.target?.tagName === 'INPUT' && ['text', 'search'].includes(event.target.type)) {
+        persistDraft({ syncRemote: false });
+        scheduleSync();
+      }
+    });
+
+    rootElement.querySelectorAll('[data-add-item]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const fieldName = btn.dataset.addItem;
+        const container = btn.parentElement;
+        if (!container || container.querySelector('.ob-inline-add')) return;
+
+        const inline = document.createElement('div');
+        inline.className = 'ob-inline-add';
+        inline.innerHTML = `<input type="text" maxlength="60" placeholder="Escreva e prima Enter..." aria-label="Novo item" /><button type="button">Adicionar</button>`;
+        btn.hidden = true;
+        container.append(inline);
+
+        const input = inline.querySelector('input');
+        input.focus();
+
+        const commit = () => {
+          const clean = input.value.trim();
+          if (!clean) {
+            inline.remove();
+            btn.hidden = false;
+            return;
+          }
+          collectCurrentView();
+          const section = step === 2 ? onboarding.data.trajectory : onboarding.data.skills;
+          section[fieldName] = uniqueMerge(section[fieldName] || [], [clean]);
+          persistDraft({ syncRemote: true });
+          render();
+        };
+
+        inline.querySelector('button').addEventListener('click', commit);
+        input.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            commit();
+          } else if (e.key === 'Escape') {
+            inline.remove();
+            btn.hidden = false;
+          }
+        });
+      });
     });
   }
 
   render();
+
+  if (!onboarding.completed && user.id && user.id !== 'demo') {
+    fetchRemoteOnboarding(user.id).then((remote) => {
+      if (!remote) return;
+      const localEmpty = !(onboarding.data.identity?.fullName) && step === 1;
+      if (localEmpty && (remote.data?.identity?.fullName || remote.completed)) {
+        onboarding = remote;
+        step = Math.min(TOTAL_STEPS, Math.max(1, Number(onboarding.currentStep) || 1));
+        highestReached = onboarding.completed ? TOTAL_STEPS : step;
+        hasReachedReview = Boolean(onboarding.completed || onboarding.reviewMode);
+        viewMode = onboarding.reviewMode ? 'review' : 'step';
+        saveOnboarding(user.id, onboarding, { syncRemote: false, emitEvent: false });
+        render();
+      }
+    });
+  }
 }

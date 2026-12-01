@@ -1,7 +1,14 @@
 import { appStore } from '../../stores/application/appStore.js';
 import { themeStore } from '../../stores/theme/themeStore.js';
 import { authStore } from '../../stores/auth/authStore.js';
-import { getCurrentUser, logout } from '../../services/api/authService.js';
+import {
+  getCurrentUser,
+  getDisplayName,
+  getUserAcademicSubtitle,
+  getUserAvatarUrl,
+  getUserInitials,
+  logout,
+} from '../../services/api/authService.js';
 
 const icons = {
   dashboard: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13h6V4H4v9Zm10 7h6v-9h-6v9ZM4 20h6v-3H4v3Zm10-16v5h6V4h-6Z"/></svg>',
@@ -65,7 +72,7 @@ export function renderNavigation(rootElement, router, currentPath) {
   rootElement.innerHTML = `
     <aside class="app-sidebar" aria-label="Navegação principal">
       <button class="sidebar-toggle" type="button" aria-label="Alternar barra lateral">‹</button>
-      <a class="brand" href="/" data-route="/"><span class="brand-mark"><img class="brand-mark__img" src="/criza-logo.png" alt="Logótipo CRIZA" /></span><span class="brand-name">CRIZA</span></a>
+      <a class="brand" href="/" data-route="/"><span class="brand-mark"><img class="brand-mark__img" src="/criza-logo.png" alt="Logótipo CRIZA AI" /></span><span class="brand-name">CRIZA <span>AI</span></span></a>
       <nav class="sidebar-nav">
         ${navigationGroups.map((group) => `
           <div class="nav-group">
@@ -93,7 +100,7 @@ export function renderNavigation(rootElement, router, currentPath) {
       <button type="button" class="more-button" aria-expanded="false" aria-controls="mobile-more"><span>${icons.integrations}</span><small>Mais</small></button>
     </nav>
     <div class="mobile-drawer" id="mobile-more" aria-hidden="true">
-      <div class="mobile-drawer__brand"><img src="/criza-logo.png" alt="Logótipo CRIZA" /><strong>CRIZA</strong></div>
+      <div class="mobile-drawer__brand"><img src="/criza-logo.png" alt="Logótipo CRIZA AI" /><strong>CRIZA <span>AI</span></strong></div>
       ${secondaryMobileItems.map((item) => `<a href="${item.path}" data-route="${item.path}" class="${isActive(item) ? 'is-active' : ''}"><span>${item.icon}</span>${item.label}</a>`).join('')}
       <div class="theme-picker mobile-theme-picker" aria-label="Selecionar tema"><button type="button" data-theme-choice="light">Claro</button><button type="button" data-theme-choice="dark">Escuro</button><button type="button" data-theme-choice="system">Sistema</button></div>
     </div>`;
@@ -141,18 +148,24 @@ export function renderNavigation(rootElement, router, currentPath) {
   };
   const syncAccount = () => {
     const user = getCurrentUser() || authStore.getState().user || {};
-    let profile = {};
-    try { profile = JSON.parse(localStorage.getItem('criza_profile') || '{}'); } catch (_) {}
-    const name = String(user.name || user.email || 'Utilizador CRIZA');
+    const name = getDisplayName(user) || String(user.name || user.email || 'Utilizador CRIZA');
+    const role = getUserAcademicSubtitle(user);
+    const photo = getUserAvatarUrl(user);
+    const initials = getUserInitials(name, user.email);
+
     rootElement.querySelector('[data-account-name]').textContent = name;
-    const role = [profile.academicLevel, profile.focusArea].filter(Boolean).join(' • ')
-      || user.onboarding?.structuredProfile?.['Contexto Académico']?.curso
-      || 'Estudante de Medicina';
-    rootElement.querySelector('[data-account-role]').textContent = String(role);
-    const photo = profile.avatarUrl || user.avatarUrl;
-    accountAvatar.innerHTML = photo
-      ? `<img src="${String(photo).replace(/"/g, '&quot;')}" alt="Foto de perfil" />`
-      : icons.user;
+    rootElement.querySelector('[data-account-role]').textContent = role;
+    if (photo) {
+      const img = document.createElement('img');
+      img.src = photo;
+      img.alt = `Fotografia de ${name}`;
+      accountAvatar.replaceChildren(img);
+    } else {
+      const span = document.createElement('span');
+      span.className = 'sidebar-account__initials';
+      span.textContent = initials;
+      accountAvatar.replaceChildren(span);
+    }
   };
   accountTrigger.addEventListener('click', () => setAccountOpen(accountMenu.hidden));
   rootElement.querySelectorAll('[data-account-route]').forEach((button) => {
@@ -169,6 +182,7 @@ export function renderNavigation(rootElement, router, currentPath) {
     if (!rootElement.querySelector('[data-sidebar-account]')?.contains(event.target)) setAccountOpen(false);
   });
   window.addEventListener('criza:user-changed', syncAccount);
+  authStore.subscribe(syncAccount);
   syncAccount();
 }
 

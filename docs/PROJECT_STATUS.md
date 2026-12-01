@@ -1,6 +1,6 @@
 # CRIZA AI — Estado do Projecto
 
-_Última actualização: 2026-11-29_
+_Última actualização: 2026-12-01_
 
 ## Estado actual
 
@@ -2015,3 +2015,42 @@ executar testes de API com `fastapi.testclient.TestClient`.
 
 - Modificados: `frontend/src/pages/laboratory/index.js` e
   `docs/PROJECT_STATUS.md`.
+
+## Redesign profissional Split-Screen da tela de entrada (/auth) (CONCLUÍDO)
+
+**Redesign profissional Split-Screen da tela de entrada (/auth) concluído.**
+
+- Coluna esquerda institucional (`50%` em ecrãs largos, oculta em mobile) com
+  fundo `#060c14`, brilho radial `#14b8a6`, padrão geométrico sutil e onda ECG
+  decorativa: logótipo oficial CRIZA, nome `CRIZA AI` e badge `Plataforma Médica
+  Inteligente`, título `A sua formação médica elevada a um novo patamar.`, 3
+  cartões glassmorphism (`12 Especialidades Médicas`, `Laboratório Anatómico 3D`
+  e `Estudo Adaptativo`) e rodapé discreto.
+- Coluna direita com cartão glassmorphism (`max-width: 440px`, borda
+  `rgba(255,255,255,0.1)`), botão destacado `Continuar com Google` no topo,
+  divisor `ou continue com e-mail`, abas segmentadas `Entrar` / `Criar Conta`
+  com indicador deslizante suave, inputs modernos (`46px` de altura, raio
+  `10px`) com ícones SVG internos, botão de olho para mostrar/ocultar a
+  palavra-passe, feedback claro de validação e botão principal ciano com estado
+  de carregamento.
+- `AuthLayout` e `frontend/src/styles/components.css` alinhados para remover o
+  antigo painel lateral vazio, preservando toda a lógica de `authService.js`,
+  modal Google simulado, redireccionamento `/onboarding` / `/`, fonte global
+  `Plus Jakarta Sans` e paleta `#070d16` / `#0b131e` / `#14b8a6`.
+- `npm run build` em `frontend/`: **OK** (68 módulos transformados, build em
+  ~3,4 s; aviso pré-existente do Three.js).
+
+### Ficheiros alterados
+
+- Modificados: `frontend/src/pages/auth/index.js`,
+  `frontend/src/pages/auth/auth.css`,
+  `frontend/src/layouts/AuthLayout/index.js`,
+  `frontend/src/styles/components.css` e `docs/PROJECT_STATUS.md`.
+
+## Landing Page Oficial da CRIZA AI (`/` e `/landing`) (CONCLUÍDO)
+
+**Landing Page oficial da CRIZA AI implementada como porta de entrada pública em `/` (para visitantes) e `/landing`, preservando autenticação, onboarding e dashboard.**
+
+- **Arquitectura modular**: `frontend/src/pages/landing/index.js`, `frontend/src/pages/landing/landing.css`, `frontend/src/pages/landing/data/landingContent.js` e recursos visuais dedicados em `frontend/public/assets/landing/` (`criza-hero-core.jpg`, `criza-lab-3d.jpg`, `criza-assistant-core.jpg`).
+- **14 secções implementadas com rigor funcional**: Navbar translúcida com menu mobile e botões adaptativos (acesso directo ao Dashboard quando autenticado), Hero com esfera tecnológica CRIZA AI, Sobre a CRIZA AI, Arquitectura Multiagente interactiva (Coordenador Clínico + 12 especialistas reais de `server/agents.js`), Laboratório Anatómico 3D (9 sistemas Z-Anatomy / 12 modelos `.glb` e cortes Axial/Sagital/Coronal), Simulador de Casos Clínicos interactivo com aviso educativo explícito, Academia Médica (6 trilhas reais, flashcards, quizzes e plano de estudo), Biblioteca Médica RAG, Assistente Inteligente (texto/voz/histórico/anexos), Como Funciona (4 passos), Para Quem É, FAQ expansível (8 perguntas), Chamada Final e Footer com modais de Privacidade e Termos de Utilização.
+- **Integração de rotas (`routes.js`, `router.js`, `auth/index.js`)**: `/` apresenta a Landing Page a visitantes não autenticados e mantém o Dashboard para utilizadores com sessão activa; `/login` e `/register` abrem directamente o modo correspondente no ecrã de entrada.

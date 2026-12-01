@@ -26,21 +26,25 @@ export class NativeRouter {
     if (path !== pathname) history.replaceState({}, '', path);
 
     const user = getCurrentUser();
-    if (!user && path !== '/auth') {
+    const authPaths = ['/auth', '/login', '/register'];
+    const isPublicPath = path === '/' || path === '/landing' || authPaths.includes(path);
+
+    if (!user && !isPublicPath) {
       history.replaceState({}, '', '/auth');
       return this.render('/auth');
     }
-    if (user && !user.onboarding?.completed && path !== '/onboarding') {
+    if (user && !user.onboarding?.completed && path !== '/onboarding' && path !== '/landing') {
       history.replaceState({}, '', '/onboarding');
       return this.render('/onboarding');
     }
-    if (user?.onboarding?.completed && path === '/auth') {
+    if (user?.onboarding?.completed && authPaths.includes(path)) {
       history.replaceState({}, '', '/');
       return this.render('/');
     }
 
     this.currentPath = path;
-    const route = routes[path];
+    const effectivePath = !user && path === '/' ? '/landing' : path;
+    const route = routes[effectivePath];
 
     if (!route) {
       document.title = '404 — CRIZA';
@@ -56,7 +60,7 @@ export class NativeRouter {
       return;
     }
 
-    document.title = `${route.title} — CRIZA`;
+    document.title = effectivePath === '/landing' ? route.title : `${route.title} — CRIZA`;
 
     try {
       const module = await route.loader();
@@ -68,7 +72,7 @@ export class NativeRouter {
 
       if (route.layout === 'AuthLayout') {
         renderAuthLayout(this.rootElement, pageRoot);
-      } else if (route.layout === 'OnboardingLayout') {
+      } else if (route.layout === 'OnboardingLayout' || route.layout === 'LandingLayout') {
         this.rootElement.innerHTML = '';
         this.rootElement.append(pageRoot);
       } else {

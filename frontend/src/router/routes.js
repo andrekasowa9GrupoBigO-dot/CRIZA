@@ -1,4 +1,5 @@
 export const routes = Object.freeze({
+  '/landing': { title: 'CRIZA AI — Plataforma Médica Inteligente', layout: 'LandingLayout', loader: () => import('../pages/landing/index.js') },
   '/auth': { title: 'Entrar no CRIZA AI', layout: 'AuthLayout', loader: () => import('../pages/auth/index.js') },
   '/login': { title: 'Iniciar sessão', layout: 'AuthLayout', loader: () => import('../pages/auth/index.js') },
   '/register': { title: 'Criar conta', layout: 'AuthLayout', loader: () => import('../pages/auth/index.js') },

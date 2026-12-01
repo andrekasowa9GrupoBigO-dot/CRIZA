@@ -491,10 +491,10 @@ export default function renderAssistant(rootElement) {
   rootElement.innerHTML = `
     <div class="page assistant-page voice-page criza-assistant" data-view="welcome">
       <section class="assistant-welcome" data-welcome aria-labelledby="assistant-welcome-title">
-        <div class="assistant-welcome__mark">
-          <img src="/criza-logo.png" alt="Logótipo CRIZA" />
+        <div class="criza-brand-lockup criza-brand-lockup--lg assistant-welcome__brand">
+          <img class="criza-brand-lockup__img" src="/criza-logo.png" alt="Logótipo CRIZA AI" />
+          <h1 class="assistant-welcome__title" id="assistant-welcome-title">CRIZA <span>AI</span></h1>
         </div>
-        <h1 class="assistant-welcome__title" id="assistant-welcome-title">CRIZA AI</h1>
         <p class="assistant-welcome__tagline">Seu Assistente de Estudo em Medicina</p>
         <div class="assistant-welcome__prompt">
           <h2>Como prefere interagir com o Assistente?</h2>
@@ -576,8 +576,9 @@ export default function renderAssistant(rootElement) {
               <div class="chat-body chat-messages-area">
                 <div class="chat-messages"></div>
                 <div class="text-hero" data-text-hero>
-                  <div class="text-hero__mark">
-                    <img src="/criza-logo.png" alt="Logótipo CRIZA" />
+                  <div class="criza-brand-lockup criza-brand-lockup--sm text-hero__brand">
+                    <img class="criza-brand-lockup__img" src="/criza-logo.png" alt="Logótipo CRIZA AI" />
+                    <span class="criza-brand-lockup__name">CRIZA <span>AI</span></span>
                   </div>
                   <h1 class="text-hero__greeting">Olá, <span data-greeting-name>${escapeHtml(resolveGreetingName())}</span>!</h1>
                   <p class="text-hero__subtitle">O seu copiloto inteligente para estudar medicina, explorar o corpo humano em 3D, discutir casos clínicos e acelerar a sua investigação.</p>

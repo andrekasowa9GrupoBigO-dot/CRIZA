@@ -120,7 +120,7 @@ export default function renderDashboard(rootElement) {
         <div class="holo-hero__visual">
           <div class="holo-figure">
             <div class="holo-figure__halo"></div>
-            <div class="holo-logo"><img src="/criza-logo.png" alt="Logótipo CRIZA" /></div>
+            <div class="criza-brand-lockup criza-brand-lockup--lg holo-logo"><img class="criza-brand-lockup__img" src="/criza-logo.png" alt="Logótipo CRIZA AI" /><span class="criza-brand-lockup__name">CRIZA <span>AI</span></span></div>
             <div class="holo-figure__ring holo-figure__ring--one"></div>
             <div class="holo-figure__ring holo-figure__ring--two"></div>
           </div>

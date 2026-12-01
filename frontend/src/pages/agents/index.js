@@ -204,7 +204,7 @@ export default function renderAgents(rootElement) {
           ${heroEcg}
         </div>
         <div class="agents-hero__visual">
-          <div class="agents-hero__logo-glow"><img class="agents-hero__logo" src="/criza-logo.png" alt="Logótipo CRIZA" /></div>
+          <div class="criza-brand-lockup"><img class="criza-brand-lockup__img" src="/criza-logo.png" alt="Logótipo CRIZA AI" /><span class="criza-brand-lockup__name">CRIZA <span>AI</span></span></div>
           <p>ESTUDE <span>•</span> APRENDA <span>•</span> EVOLUA COM CRIZA AI</p>
         </div>
       </section>

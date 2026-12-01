@@ -1,6 +1,7 @@
 import { apiRequest } from './apiClient.js';
 import { API_BASE_URL } from '../../config/env.js';
 import { conversationStore } from '../../stores/conversation/conversationStore.js';
+import { getCurrentStoredUser } from './authService.js';
 
 export function sendChatMessage(message, conversationId = 'default', historyOverride = null, timeoutMs = undefined) {
   const history = historyOverride || conversationStore.getState().messages.slice(-10).map((item) => ({
@@ -8,9 +9,16 @@ export function sendChatMessage(message, conversationId = 'default', historyOver
     content: item.content,
   })).filter((item) => item.content);
 
+  const studentProfile = getCurrentStoredUser()?.onboarding?.structuredProfile || null;
+
   return apiRequest('/api/chat/message', {
     method: 'POST',
-    body: JSON.stringify({ conversation_id: conversationId, message, history }),
+    body: JSON.stringify({
+      conversation_id: conversationId,
+      message,
+      history,
+      ...(studentProfile ? { student_profile: studentProfile } : {}),
+    }),
     timeoutMs,
   });
 }

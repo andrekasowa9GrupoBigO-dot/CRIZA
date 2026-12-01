@@ -1,8 +1,0 @@
-{
-  "medical-tutor": {
-    "custom_instructions": "Explica sempre com exemplos clínicos simples e termina com uma dica de memorização.",
-    "focus_topics": "Ciclo Cardíaco, Insuficiência Cardíaca",
-    "preferred_examples": "Analogias do dia a dia, casos clínicos curtos",
-    "updated_at": "2026-11-22T18:42:28.608184+00:00"
-  }
-}

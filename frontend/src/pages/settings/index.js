@@ -79,7 +79,7 @@ export default function renderSettings(rootElement) {
           <p class="criza-settings__lead">Configure motores de IA, conectividade em nuvem, áudio e privacidade do ambiente Web.</p>
         </div>
         <div class="criza-settings__visual">
-          <div class="criza-settings__logo"><img src="/criza-logo.png" alt="Logótipo CRIZA" /></div>
+          <div class="criza-brand-lockup"><img class="criza-brand-lockup__img" src="/criza-logo.png" alt="Logótipo CRIZA AI" /><span class="criza-brand-lockup__name">CRIZA <span>AI</span></span></div>
           <p>ESTUDE <span>•</span> APRENDA <span>•</span> EVOLUA COM CRIZA</p>
         </div>
       </header>
