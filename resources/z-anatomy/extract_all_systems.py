@@ -19,6 +19,8 @@ SYSTEMS = [
 
 DEFAULT_OUTPUT = r"C:\Projetos\CRIZA\frontend\public\models\z-anatomy-complete.glb"
 
+ANNOTATION_TOKENS = ("text", "label", "line", "arrow", "plane", "camera", "light", "empty")
+
 
 def log(message):
     print(f"[extract] {message}", flush=True)
@@ -62,46 +64,18 @@ def unhide_all():
 def is_candidate(obj):
     if obj.type not in {"MESH", "CURVE"}:
         return False
-    if obj.name.endswith(".g"):
+    lower = obj.name.lower()
+    if any(token in lower for token in ANNOTATION_TOKENS):
         return False
-    if obj.type == "MESH":
-        if not obj.data or len(obj.data.polygons) == 0:
-            return False
+    if obj.name.endswith((".g", ".j", ".i")):
+        return False
+    if not obj.data:
+        return False
+    if obj.type == "MESH" and len(obj.data.polygons) == 0:
+        return False
+    if obj.type == "CURVE" and len(obj.data.splines) == 0:
+        return False
     return True
-
-
-def convert_curves(curves):
-    if not curves:
-        return 0
-    log(f"converting {len(curves)} curves")
-    for obj in curves:
-        try:
-            obj.hide_set(False)
-        except Exception:
-            pass
-    bpy.ops.object.select_all(action="DESELECT")
-    for obj in curves:
-        obj.select_set(True)
-    bpy.context.view_layer.objects.active = curves[0]
-    try:
-        bpy.ops.object.convert(target="MESH")
-    except Exception as exc:
-        log(f"batch conversion failed: {exc}")
-    converted = 0
-    for obj in curves:
-        if obj.type == "MESH":
-            converted += 1
-            continue
-        try:
-            bpy.ops.object.select_all(action="DESELECT")
-            obj.select_set(True)
-            bpy.context.view_layer.objects.active = obj
-            bpy.ops.object.convert(target="MESH")
-            if obj.type == "MESH":
-                converted += 1
-        except Exception as exc:
-            log(f"curve conversion failed for {obj.name}: {exc}")
-    return converted
 
 
 def collect_systems(selected):
@@ -115,17 +89,8 @@ def collect_systems(selected):
             collected[index] = []
             continue
         candidates = [obj for obj in collection.objects if is_candidate(obj)]
-        curves = [obj for obj in candidates if obj.type == "CURVE"]
-        converted = convert_curves(curves)
-        meshes = [
-            obj for obj in candidates
-            if obj.type == "MESH" and obj.data and len(obj.data.polygons) > 0
-        ]
-        collected[index] = meshes
-        log(
-            f"system {index}: {len(candidates)} candidates, "
-            f"{converted} curves converted, {len(meshes)} meshes kept"
-        )
+        collected[index] = candidates
+        log(f"system {index}: {len(candidates)} candidates kept")
     return collected
 
 
@@ -152,25 +117,65 @@ def move_to_collections(collected):
     return all_objects
 
 
-def prepare_objects(objects):
-    log(f"preparing {len(objects)} meshes")
-    for index, obj in enumerate(objects):
-        if obj.type != "MESH" or not obj.data:
-            continue
-        if obj.data.users > 1:
-            obj.data = obj.data.copy()
-        world = obj.matrix_world.copy()
-        determinant = world.determinant()
-        obj.parent = None
-        obj.matrix_world = world
-        obj.data.transform(world)
-        if determinant < 0:
-            obj.data.flip_normals()
-        obj.matrix_world.identity()
-        obj.data.update()
-        if index and index % 500 == 0:
-            log(f"prepared {index}/{len(objects)}")
+def bake_objects(objects):
+    """Single-user, bake modifiers, detach parents and apply transforms."""
+    log(f"baking {len(objects)} objects")
+    if bpy.context.object and bpy.context.object.mode != "OBJECT":
+        bpy.ops.object.mode_set(mode="OBJECT")
+    select_objects(objects)
+    try:
+        bpy.ops.object.make_single_user(type="SELECTED_OBJECTS", object=True, obdata=True)
+        log("made mesh data single-user")
+    except Exception as exc:
+        log(f"make_single_user failed: {exc}")
+        for obj in objects:
+            if obj.data and obj.data.users > 1:
+                obj.data = obj.data.copy()
+
+    safe = [obj for obj in objects if "oesophagus" not in obj.name.lower()]
+    skipped = len(objects) - len(safe)
+    if skipped:
+        log(f"skipping {skipped} cyclic oesophagus objects (modifiers baked by export_apply)")
+    converted = 0
+    for start in range(0, len(safe), 150):
+        batch = [obj for obj in safe[start:start + 150] if obj.name in bpy.data.objects]
+        select_objects(batch)
+        try:
+            bpy.ops.object.convert(target="MESH")
+            converted += len(batch)
+        except Exception as exc:
+            log(f"modifier bake failed for batch {start}: {exc}")
+        if start and start % 1500 == 0:
+            log(f"modifier bake {start}/{len(safe)}")
+    log(f"baked modifiers for {converted} objects; remaining baked by export_apply")
+
+    objects = [
+        obj for obj in bpy.data.objects
+        if obj.name.startswith("SYS") and obj.type in {"MESH", "CURVE"} and obj.data
+    ]
+    log(f"{len(objects)} objects ready")
+    for start in range(0, len(objects), 300):
+        select_objects(objects[start:start + 300])
+        try:
+            bpy.ops.object.parent_clear(type="CLEAR_KEEP_TRANSFORM")
+        except Exception as exc:
+            log(f"parent_clear failed for batch {start}: {exc}")
+        try:
+            bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+        except Exception as exc:
+            log(f"transform_apply failed for batch {start}: {exc}")
+    log("cleared parents and applied transforms in batches")
+
+    for obj in objects:
+        try:
+            obj.matrix_parent_inverse.identity()
+            if obj.matrix_world.determinant() < 0:
+                obj.data.flip_normals()
+            obj.data.update()
+        except Exception:
+            pass
     bpy.context.view_layer.update()
+    return objects
 
 
 def select_objects(objects):
@@ -237,7 +242,7 @@ def main():
     if not objects:
         log("no objects collected")
         return
-    prepare_objects(objects)
+    objects = bake_objects(objects)
     select_objects(objects)
     output_dir = os.path.dirname(args.output)
     if output_dir and not os.path.isdir(output_dir):

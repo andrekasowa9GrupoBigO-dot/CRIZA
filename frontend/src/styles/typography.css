@@ -9,9 +9,18 @@ select {
 body {
   font-family: var(--font-body);
   font-size: 1rem;
+  font-weight: 500;
   line-height: 1.6;
+  letter-spacing: 0.005em;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+textarea,
+select {
+  font-weight: 500;
 }
 
 h1,

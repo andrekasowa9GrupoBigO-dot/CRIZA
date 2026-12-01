@@ -79,7 +79,7 @@ def _collect_ui_actions(outputs: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 async def execute_specialists_node(state: MultiAgentState) -> dict[str, Any]:
-    """Executa em paralelo todos os especialistas definidos no plano do Master Agent."""
+    """Executa em paralelo todos os especialistas definidos no plano do Coordenador Clínico."""
     tasks = state.get("execution_plan") or []
     outputs: dict[str, Any] = {}
 

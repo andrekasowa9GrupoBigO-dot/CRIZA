@@ -523,13 +523,100 @@ const FLASHCARDS = [
   { topic: 'Anatomia', front: 'Circulação pulmonar vs sistémica', back: 'O ventrículo direito envia sangue aos pulmões (baixa pressão); o esquerdo à circulação sistémica (alta pressão).' },
 ];
 
-const TRACK_ICONS = {
-  anatomy: '<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 4c-4 0-7 3-7 7 0 2 .8 3.6 2 4.8V22a5 5 0 0 0 10 0v-6.2c1.2-1.2 2-2.8 2-4.8 0-4-3-7-7-7Z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M16 10v7M13 14h6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
-  pharma: '<svg viewBox="0 0 32 32" aria-hidden="true"><rect x="7" y="13" width="18" height="9" rx="4.5" transform="rotate(-35 16 17.5)" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 22l8-9" stroke="currentColor" stroke-width="1.8"/></svg>',
-  semiologia: '<svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M7 16h5l2-4 3 8 2-4h6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-  patologia: '<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M11 6h10l3 6-3 14H11L8 12l3-6Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 16h8M14 20h4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
-  obstetricia: '<svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="12" r="5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M16 17v9M10 22c3 2 9 2 12 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
-  raciocinio: '<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M12 6a5 5 0 0 0-4 8v5a5 5 0 0 0 8 4M20 6a5 5 0 0 1 4 8v5a5 5 0 0 1-8 4" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M16 6v18" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>',
+const TRACK_ART = {
+  anatomy: `<svg viewBox="0 0 320 120" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <defs>
+      <radialGradient id="ag-heart-bg" cx="50%" cy="32%" r="72%"><stop offset="0" stop-color="#4a1d31"/><stop offset="1" stop-color="#080f19"/></radialGradient>
+      <radialGradient id="ag-heart-core" cx="34%" cy="24%" r="78%"><stop offset="0" stop-color="#fff1f2"/><stop offset="0.24" stop-color="#fb7185"/><stop offset="0.65" stop-color="#e11d48"/><stop offset="1" stop-color="#7f1d1d"/></radialGradient>
+      <linearGradient id="ag-heart-glint" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity=".75"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/></linearGradient>
+    </defs>
+    <rect width="320" height="120" fill="url(#ag-heart-bg)"/>
+    <g fill="#fda4af" opacity=".55"><circle cx="38" cy="28" r="1.6"/><circle cx="72" cy="84" r="1.2"/><circle cx="260" cy="34" r="1.5"/><circle cx="292" cy="90" r="1.1"/></g>
+    <ellipse cx="160" cy="104" rx="52" ry="9" fill="#020617" opacity=".6"/>
+    <g transform="translate(160 58)">
+      <path d="M0 36C-32 13 -46 -10 -31 -25 -19 -37 -4 -29 0 -18 4 -29 19 -37 31 -25 46 -10 32 13 0 36Z" fill="url(#ag-heart-core)"/>
+      <path d="M-25 -21C-17 -30 -6 -27 0 -18" fill="none" stroke="url(#ag-heart-glint)" stroke-width="5" stroke-linecap="round"/>
+      <ellipse cx="-13" cy="-13" rx="7" ry="4" fill="#fff" opacity=".32" transform="rotate(-25 -13 -13)"/>
+    </g>
+    <path d="M48 62h36l9-13 11 28 9-15h35" fill="none" stroke="#5eead4" stroke-width="2" opacity=".45"/>
+  </svg>`,
+  pharma: `<svg viewBox="0 0 320 120" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <defs>
+      <radialGradient id="ag-pharma-bg" cx="50%" cy="30%" r="72%"><stop offset="0" stop-color="#134e4a"/><stop offset="1" stop-color="#07131b"/></radialGradient>
+      <linearGradient id="ag-pharma-cap" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fde68a"/><stop offset="0.5" stop-color="#fbbf24"/><stop offset="1" stop-color="#b45309"/></linearGradient>
+      <radialGradient id="ag-pharma-orb" cx="32%" cy="25%" r="72%"><stop offset="0" stop-color="#d1fae5"/><stop offset="0.45" stop-color="#34d399"/><stop offset="1" stop-color="#065f46"/></radialGradient>
+    </defs>
+    <rect width="320" height="120" fill="url(#ag-pharma-bg)"/>
+    <g fill="#6ee7b7" opacity=".5"><circle cx="52" cy="30" r="1.4"/><circle cx="270" cy="42" r="1.7"/><circle cx="242" cy="92" r="1.2"/></g>
+    <ellipse cx="158" cy="102" rx="62" ry="9" fill="#020617" opacity=".55"/>
+    <circle cx="216" cy="54" r="30" fill="url(#ag-pharma-orb)"/>
+    <circle cx="206" cy="44" r="7" fill="#fff" opacity=".35"/>
+    <g transform="translate(122 55) rotate(-34)">
+      <rect x="-38" y="-13" width="76" height="26" rx="13" fill="url(#ag-pharma-cap)"/>
+      <path d="M0 -13v26" stroke="#fffbeb" stroke-width="2.5" opacity=".8"/>
+      <ellipse cx="-18" cy="-6" rx="12" ry="3" fill="#fff" opacity=".35"/>
+    </g>
+    <g stroke="#5eead4" stroke-width="1.6" opacity=".45"><path d="M40 52h28l8-10 10 22 7-12h32"/><path d="M212 88h30l7-8 8 16 6-8h26"/></g>
+  </svg>`,
+  semiologia: `<svg viewBox="0 0 320 120" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <defs>
+      <radialGradient id="ag-semi-bg" cx="50%" cy="30%" r="72%"><stop offset="0" stop-color="#123a5c"/><stop offset="1" stop-color="#060f1b"/></radialGradient>
+      <linearGradient id="ag-semi-metal" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e0f2fe"/><stop offset="0.45" stop-color="#38bdf8"/><stop offset="1" stop-color="#0369a1"/></linearGradient>
+      <radialGradient id="ag-semi-glow"><stop offset="0" stop-color="#67e8f9" stop-opacity=".65"/><stop offset="1" stop-color="#67e8f9" stop-opacity="0"/></radialGradient>
+    </defs>
+    <rect width="320" height="120" fill="url(#ag-semi-bg)"/>
+    <circle cx="160" cy="60" r="58" fill="url(#ag-semi-glow)"/>
+    <ellipse cx="160" cy="102" rx="56" ry="8" fill="#020617" opacity=".55"/>
+    <path d="M132 18v26a28 28 0 0 0 56 0V18" fill="none" stroke="url(#ag-semi-metal)" stroke-width="7" stroke-linecap="round"/>
+    <path d="M160 72v12a13 13 0 0 0 26 0v-7" fill="none" stroke="#5eead4" stroke-width="4" stroke-linecap="round"/>
+    <circle cx="186" cy="77" r="7" fill="url(#ag-semi-metal)"/>
+    <ellipse cx="136" cy="22" rx="6" ry="3" fill="#fff" opacity=".55"/>
+    <path d="M30 62h42l7-12 9 26 8-14h42" fill="none" stroke="#7dd3fc" stroke-width="2.2" opacity=".6"/>
+  </svg>`,
+  patologia: `<svg viewBox="0 0 320 120" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <defs>
+      <radialGradient id="ag-path-bg" cx="50%" cy="30%" r="72%"><stop offset="0" stop-color="#3b1d52"/><stop offset="1" stop-color="#0a0d1a"/></radialGradient>
+      <radialGradient id="ag-path-cell" cx="34%" cy="26%" r="76%"><stop offset="0" stop-color="#f5d0fe"/><stop offset="0.4" stop-color="#c084fc"/><stop offset="1" stop-color="#581c87"/></radialGradient>
+      <radialGradient id="ag-path-nucleus" cx="35%" cy="30%" r="70%"><stop offset="0" stop-color="#fff"/><stop offset="0.5" stop-color="#fda4af"/><stop offset="1" stop-color="#be123c"/></radialGradient>
+    </defs>
+    <rect width="320" height="120" fill="url(#ag-path-bg)"/>
+    <g fill="#e9d5ff" opacity=".5"><circle cx="46" cy="34" r="1.5"/><circle cx="278" cy="36" r="1.3"/><circle cx="256" cy="90" r="1.6"/></g>
+    <ellipse cx="160" cy="102" rx="58" ry="9" fill="#020617" opacity=".6"/>
+    <circle cx="160" cy="56" r="44" fill="url(#ag-path-cell)"/>
+    <circle cx="148" cy="44" r="13" fill="url(#ag-path-nucleus)"/>
+    <circle cx="180" cy="68" r="9" fill="url(#ag-path-nucleus)" opacity=".85"/>
+    <ellipse cx="140" cy="32" rx="11" ry="5" fill="#fff" opacity=".3" transform="rotate(-28 140 32)"/>
+    <g stroke="#f0abfc" stroke-width="1.6" opacity=".5"><circle cx="160" cy="56" r="52" fill="none" stroke-dasharray="3 8"/><path d="M40 58h30l8-10 9 22 8-12h32"/></g>
+  </svg>`,
+  obstetricia: `<svg viewBox="0 0 320 120" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <defs>
+      <radialGradient id="ag-obst-bg" cx="50%" cy="30%" r="72%"><stop offset="0" stop-color="#5b2a46"/><stop offset="1" stop-color="#0b101b"/></radialGradient>
+      <radialGradient id="ag-obst-glow"><stop offset="0" stop-color="#fbcfe8" stop-opacity=".55"/><stop offset="1" stop-color="#fbcfe8" stop-opacity="0"/></radialGradient>
+      <linearGradient id="ag-obst-body" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fbcfe8"/><stop offset="0.5" stop-color="#f472b6"/><stop offset="1" stop-color="#9d174d"/></linearGradient>
+    </defs>
+    <rect width="320" height="120" fill="url(#ag-obst-bg)"/>
+    <circle cx="160" cy="58" r="56" fill="url(#ag-obst-glow)"/>
+    <ellipse cx="160" cy="104" rx="50" ry="8" fill="#020617" opacity=".5"/>
+    <circle cx="160" cy="30" r="12" fill="url(#ag-obst-body)"/>
+    <path d="M132 82c3-30 14-42 28-42s25 12 28 42Z" fill="url(#ag-obst-body)"/>
+    <ellipse cx="160" cy="70" rx="18" ry="15" fill="#fb7185" opacity=".9"/>
+    <path d="M152 62c4-4 12-4 16 0" fill="none" stroke="#fff1f2" stroke-width="2" stroke-linecap="round"/>
+    <ellipse cx="152" cy="26" rx="5" ry="3" fill="#fff" opacity=".45"/>
+    <g fill="#fde68a" opacity=".6"><circle cx="54" cy="36" r="1.4"/><circle cx="270" cy="48" r="1.5"/><circle cx="250" cy="88" r="1.2"/></g>
+  </svg>`,
+  raciocinio: `<svg viewBox="0 0 320 120" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <defs>
+      <radialGradient id="ag-reason-bg" cx="50%" cy="30%" r="72%"><stop offset="0" stop-color="#0e3b4a"/><stop offset="1" stop-color="#050d18"/></radialGradient>
+      <radialGradient id="ag-reason-brain" cx="34%" cy="24%" r="76%"><stop offset="0" stop-color="#ccfbf1"/><stop offset="0.4" stop-color="#22d3ee"/><stop offset="1" stop-color="#0e7490"/></radialGradient>
+      <radialGradient id="ag-reason-glow"><stop offset="0" stop-color="#67e8f9" stop-opacity=".5"/><stop offset="1" stop-color="#67e8f9" stop-opacity="0"/></radialGradient>
+    </defs>
+    <rect width="320" height="120" fill="url(#ag-reason-bg)"/>
+    <circle cx="160" cy="58" r="60" fill="url(#ag-reason-glow)"/>
+    <ellipse cx="160" cy="103" rx="54" ry="8" fill="#020617" opacity=".55"/>
+    <path d="M160 20c-9 0-15 6-15 14 0 6 3 9 3 14-7 2-10 8-10 14 0 8 6 14 14 15 2 4 5 7 8 7s6-3 8-7c8-1 14-7 14-15 0-6-3-12-10-14 0-5 3-8 3-14 0-8-6-14-15-14Z" fill="url(#ag-reason-brain)"/>
+    <path d="M160 22v51M146 38c5-2 8 1 8 6M174 38c-5-2-8 1-8 6M145 62c6-1 9 2 10 7M175 62c-6-1-9 2-10 7" fill="none" stroke="#ecfeff" stroke-width="2" stroke-linecap="round" opacity=".8"/>
+    <g stroke="#67e8f9" stroke-width="1.4" opacity=".55"><path d="M44 60l30-12 26 16 26-14M230 52l26 14 26-16 20 10"/><circle cx="100" cy="64" r="3" fill="#67e8f9"/><circle cx="226" cy="50" r="3" fill="#67e8f9"/></g>
+  </svg>`,
 };
 
 function escapeHtml(value) {
@@ -609,7 +696,7 @@ function localStudyPlan(topic) {
 }
 
 function buildStudyPlanPrompt(topic) {
-  return `És o Medical Tutor do CRIZA AI. Cria um plano de estudo estruturado sobre "${topic}" para um estudante de medicina.
+  return `És o Tutor Médico do CRIZA AI. Cria um plano de estudo estruturado sobre "${topic}" para um estudante de medicina.
 Devolve apenas Markdown, em Português de Portugal, com:
 ## Plano de Estudo — ${topic}
 ### Objectivos de aprendizagem (3 a 5 pontos)
@@ -620,14 +707,14 @@ Sê rigoroso, conciso e clinicamente útil. Não inventes referências.`;
 }
 
 function buildQuizPrompt(topic) {
-  return `És o Medical Tutor do CRIZA AI. Cria um quiz de 3 a 5 questões de escolha múltipla sobre "${topic}".
+  return `És o Tutor Médico do CRIZA AI. Cria um quiz de 3 a 5 questões de escolha múltipla sobre "${topic}".
 Devolve APENAS um array JSON válido. Cada item deve ter:
 {"question": "pergunta", "options": ["A", "B", "C", "D"], "answer": 0, "explanation": "explicação clínica completa", "specialty": "área"}
 "answer" é o índice (0-3) da opção correcta. Português de Portugal. Conteúdo estritamente educativo.`;
 }
 
 function buildFlashcardsPrompt(topic) {
-  return `És o Medical Tutor do CRIZA AI. Cria 4 flashcards de revisão activa sobre "${topic}".
+  return `És o Tutor Médico do CRIZA AI. Cria 4 flashcards de revisão activa sobre "${topic}".
 Devolve APENAS um array JSON válido. Cada item deve ter:
 {"front": "pergunta ou conceito", "back": "resposta ou mecanismo clínico", "topic": "${topic}"}
 Português de Portugal, respostas curtas e precisas. Conteúdo estritamente educativo.`;
@@ -666,7 +753,6 @@ function normalizeAiFlashcard(raw) {
 
 export default function renderAcademy(rootElement) {
   let activeTab = 'tracks';
-  const expandedTracks = new Set();
 
   const quizState = {
     specialty: 'Todas',
@@ -677,6 +763,7 @@ export default function renderAcademy(rootElement) {
     topicText: '',
     loading: false,
     error: '',
+    fallbackOffset: 0,
   };
 
   const flashState = {
@@ -719,35 +806,20 @@ export default function renderAcademy(rootElement) {
         const total = track.modules.length;
         const done = track.modules.filter((module) => completed.has(`${track.id}:${module.id}`)).length;
         const percent = total ? Math.round((done / total) * 100) : 0;
-        const expanded = expandedTracks.has(track.id);
-        return `<article class="academy-track card${expanded ? ' is-open' : ''}">
-          <div class="academy-track__head">
-            <span class="academy-track__icon">${TRACK_ICONS[track.icon] || TRACK_ICONS.anatomy}</span>
-            <div class="academy-track__title">
-              <h2>${escapeHtml(track.name)}</h2>
-              <span class="academy-track__level">${escapeHtml(track.level)}</span>
-            </div>
-            <span class="academy-track__count">${done}/${total}</span>
+        const levelKey = ({ Fundamental: 'basico', Intermédio: 'intermedio', Avançado: 'avancado' })[track.level] || 'intermedio';
+        return `<article class="academy-track card">
+          <div class="academy-track__art">${TRACK_ART[track.icon] || TRACK_ART.anatomy}</div>
+          <div class="academy-track__badges">
+            <span class="academy-track__level level-${levelKey}">${escapeHtml(track.level)}</span>
+            <span class="academy-track__count">${done} de ${total} módulos</span>
           </div>
+          <h2>${escapeHtml(track.name)}</h2>
           <p class="academy-track__desc">${escapeHtml(track.description)}</p>
           <div class="academy-progress"><i style="width:${percent}%"></i></div>
           <div class="academy-track__footer">
             <span>${percent}% concluído</span>
-            <button type="button" data-track-modules="${track.id}">${expanded ? 'Ocultar módulos' : 'Ver módulos'}</button>
+            <button type="button" class="academy-btn academy-btn--accent" data-track-study="${track.id}">Estudar Módulos →</button>
           </div>
-          ${expanded ? `<ul class="academy-modules">
-            ${track.modules.map((module) => {
-              const key = `${track.id}:${module.id}`;
-              const isDone = completed.has(key);
-              return `<li class="academy-module${isDone ? ' is-done' : ''}">
-                <button type="button" data-open-module="${key}">
-                  <span class="academy-module__check">${isDone ? '✓' : '○'}</span>
-                  <span class="academy-module__text"><strong>${escapeHtml(module.title)}</strong><small>${escapeHtml(module.summary)}</small></span>
-                  <span class="academy-module__open">Abrir →</span>
-                </button>
-              </li>`;
-            }).join('')}
-          </ul>` : ''}
         </article>`;
       }).join('')}
     </div>`;
@@ -793,10 +865,10 @@ export default function renderAcademy(rootElement) {
           </select>
         </label>
         <label class="academy-field academy-field--grow">
-          <span>Gerar Quiz com IA</span>
+          <span>Gerar Novo Quiz</span>
           <div class="academy-inline">
             <input type="text" data-quiz-topic value="${escapeHtml(quizState.topicText)}" placeholder="Tema (ex.: Antibióticos Beta-lactâmicos)" />
-            <button type="button" class="academy-btn academy-btn--accent" data-generate-quiz ${quizState.loading ? 'disabled' : ''}>${quizState.loading ? 'A gerar...' : 'Gerar Quiz com IA'}</button>
+            <button type="button" class="academy-btn academy-btn--accent" data-generate-quiz ${quizState.loading ? 'disabled' : ''}>${quizState.loading ? 'A gerar...' : 'Gerar Novo Quiz'}</button>
           </div>
         </label>
         <button type="button" class="academy-btn academy-btn--ghost" data-reset-quiz>Reiniciar</button>
@@ -840,6 +912,11 @@ export default function renderAcademy(rootElement) {
           </div>
         </div>
       </div>
+      <div class="academy-flashcards__nav">
+        <button type="button" class="academy-btn academy-btn--ghost" data-flashcard-nav="prev">← Anterior</button>
+        <button type="button" class="academy-btn academy-btn--accent" data-flashcard-flip>Virar Cartão</button>
+        <button type="button" class="academy-btn academy-btn--ghost" data-flashcard-nav="next">Próximo →</button>
+      </div>
       <div class="academy-flashcards__actions">
         <button type="button" class="academy-btn academy-btn--warn" data-flashcard-action="review">Preciso Rever</button>
         <button type="button" class="academy-btn academy-btn--ok" data-flashcard-action="known">Dominei</button>
@@ -871,7 +948,7 @@ export default function renderAcademy(rootElement) {
     panel.hidden = false;
     panel.innerHTML = `<header class="academy-plan__head">
       <div>
-        <span class="academy-plan__eyebrow">Plano de Estudo gerado pelo Medical Tutor</span>
+        <span class="academy-plan__eyebrow">Plano de Estudo gerado pelo Tutor Médico</span>
         <h2>${escapeHtml(plan.topic || 'Plano de Estudo')}</h2>
       </div>
       <button type="button" class="academy-plan__close" data-clear-plan aria-label="Fechar plano">×</button>
@@ -907,7 +984,7 @@ export default function renderAcademy(rootElement) {
     const modal = rootElement.querySelector('[data-plan-modal]');
     const status = modal?.querySelector('[data-plan-status]');
     const submit = modal?.querySelector('[data-plan-submit]');
-    if (status) status.textContent = 'O Medical Tutor está a estruturar o plano...';
+    if (status) status.textContent = 'O Tutor Médico está a estruturar o plano...';
     if (submit) {
       submit.disabled = true;
       submit.textContent = 'A gerar plano...';
@@ -919,7 +996,7 @@ export default function renderAcademy(rootElement) {
         query: buildStudyPlanPrompt(clean),
         sessionId: ACADEMY_SESSION,
         targetAgent: 'tutor',
-        timeoutMs: 120000,
+        timeoutMs: 12000,
       });
       content = String(result?.response || '').trim();
     } catch (_) {
@@ -940,6 +1017,40 @@ export default function renderAcademy(rootElement) {
     panel?.scrollIntoView({ block: 'start', behavior: 'smooth' });
   }
 
+  function openTrackModal(trackId) {
+    const track = TRACKS.find((item) => item.id === trackId);
+    if (!track) return;
+    const modal = rootElement.querySelector('[data-module-modal]');
+    if (!modal) return;
+    const completed = completedSet();
+    modal.hidden = false;
+    modal.innerHTML = `<div class="academy-modal__backdrop" data-close-module></div>
+      <div class="academy-modal__dialog academy-modal__dialog--wide">
+        <header class="academy-modal__head">
+          <div>
+            <span class="academy-modal__eyebrow">Trilha de Estudo • ${escapeHtml(track.level)}</span>
+            <h2>${escapeHtml(track.name)}</h2>
+          </div>
+          <button type="button" class="academy-modal__close" data-close-module aria-label="Fechar">×</button>
+        </header>
+        <p class="academy-modal__hint">${escapeHtml(track.description)}</p>
+        <div class="academy-lesson-list">
+          ${track.modules.map((module, index) => {
+            const key = `${track.id}:${module.id}`;
+            const isDone = completed.has(key);
+            return `<button type="button" class="academy-lesson-item${isDone ? ' is-done' : ''}" data-open-module="${key}">
+              <span class="academy-lesson-item__number">${String(index + 1).padStart(2, '0')}</span>
+              <span class="academy-lesson-item__text"><strong>${escapeHtml(module.title)}</strong><small>${escapeHtml(module.summary)}</small></span>
+              <span class="academy-lesson-item__state">${isDone ? '✓ Concluído' : 'Abrir →'}</span>
+            </button>`;
+          }).join('')}
+        </div>
+        <footer class="academy-modal__foot">
+          <button type="button" class="academy-btn academy-btn--ghost" data-ask-tutor="${track.id}:${track.modules[0].id}">Tirar Dúvidas no Assistente</button>
+        </footer>
+      </div>`;
+  }
+
   function openModule(key) {
     const found = findModule(key);
     if (!found) return;
@@ -952,15 +1063,15 @@ export default function renderAcademy(rootElement) {
       <div class="academy-modal__dialog academy-modal__dialog--wide">
         <header class="academy-modal__head">
           <div>
-            <span class="academy-modal__eyebrow">${escapeHtml(track.name)} • ${escapeHtml(track.level)}</span>
+            <span class="academy-modal__eyebrow">Aula • ${escapeHtml(track.name)}</span>
             <h2>${escapeHtml(module.title)}</h2>
           </div>
           <button type="button" class="academy-modal__close" data-close-module aria-label="Fechar">×</button>
         </header>
         <div class="academy-modal__body academy-lesson">${renderMarkdown(module.content)}</div>
         <footer class="academy-modal__foot">
-          <button type="button" class="academy-btn academy-btn--ok" data-mark-complete="${key}" ${isDone ? 'disabled' : ''}>${isDone ? 'Concluída ✓' : 'Marcar como Concluída'}</button>
-          <button type="button" class="academy-btn academy-btn--ghost" data-ask-tutor="${key}">Aprofundar com Tutor</button>
+          <button type="button" class="academy-btn academy-btn--ok" data-mark-complete="${key}" ${isDone ? 'disabled' : ''}>${isDone ? 'Aula Concluída ✓' : '✓ Marcar Aula como Concluída'}</button>
+          <button type="button" class="academy-btn academy-btn--ghost" data-ask-tutor="${key}">Tirar Dúvidas no Assistente</button>
           ${module.lab ? `<button type="button" class="academy-btn academy-btn--ghost" data-lab-target="${escapeHtml(module.lab.target)}" data-lab-label="${escapeHtml(module.lab.label)}">Ver no Laboratório 3D</button>` : ''}
         </footer>
       </div>`;
@@ -1037,7 +1148,7 @@ export default function renderAcademy(rootElement) {
         query: buildQuizPrompt(topic),
         sessionId: ACADEMY_SESSION,
         targetAgent: 'tutor',
-        timeoutMs: 120000,
+        timeoutMs: 12000,
       });
       const parsed = extractJsonValue(result?.response || '');
       const list = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.questions) ? parsed.questions : null;
@@ -1050,7 +1161,11 @@ export default function renderAcademy(rootElement) {
     }
     if (!questions) {
       const pool = filteredBank(quizState.specialty);
-      questions = (pool.length ? pool : QUIZ_BANK).slice(0, 5).map((item) => ({ ...item }));
+      const list = pool.length ? pool : QUIZ_BANK;
+      quizState.fallbackOffset = (quizState.fallbackOffset + 1) % list.length;
+      questions = Array.from({ length: Math.min(5, list.length) }, (_, index) => ({
+        ...list[(quizState.fallbackOffset + index) % list.length],
+      }));
       if (!offlineNote) offlineNote = 'Quiz gerado a partir do banco local (IA indisponível).';
     }
     resetQuiz(questions, topic);
@@ -1080,7 +1195,7 @@ export default function renderAcademy(rootElement) {
       return;
     }
     flashState.loading = true;
-    flashState.message = 'O Medical Tutor está a criar flashcards...';
+    flashState.message = 'O Tutor Médico está a criar flashcards...';
     renderTab();
     let cards = null;
     try {
@@ -1088,7 +1203,7 @@ export default function renderAcademy(rootElement) {
         query: buildFlashcardsPrompt(topic),
         sessionId: ACADEMY_SESSION,
         targetAgent: 'tutor',
-        timeoutMs: 120000,
+        timeoutMs: 12000,
       });
       const parsed = extractJsonValue(result?.response || '');
       const list = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.flashcards) ? parsed.flashcards : null;
@@ -1114,18 +1229,23 @@ export default function renderAcademy(rootElement) {
 
   rootElement.innerHTML = `<div class="page academy-page criza-academy">
     <header class="academy-hero">
-      <div class="academy-hero__intro">
-        <p class="academy-eyebrow">CRIZA AI // ACADEMIA MÉDICA</p>
+      <svg class="academy-hero__ecg" viewBox="0 0 420 44" preserveAspectRatio="none" aria-hidden="true"><path d="M0 24h48l8-2 6-12 8 24 7-17 6 7h52l8-2 6-10 8 22 7-11 6 5h72l8-2 6-13 8 25 7-17 6 7h50" fill="none" stroke="#14b8a6" stroke-width="1.8" stroke-linejoin="round"/></svg>
+      <div class="academy-hero__content">
+        <p class="academy-hero__eyebrow"><span class="academy-hero__dot"></span>Centro de Ensino Médico • Guiado pelo Tutor Médico</p>
         <h1>Academia Médica</h1>
-        <p class="academy-subtitle">Trilhas estruturadas, revisão activa e avaliações guiadas pelo Medical Tutor</p>
-      </div>
-      <div class="academy-hero__side">
-        <div class="academy-stats">
-          <div class="academy-stat"><strong data-stat-lessons>0</strong><span>Aulas Concluídas</span></div>
-          <div class="academy-stat"><strong data-stat-quiz>0%</strong><span>Média em Quizzes</span></div>
-          <div class="academy-stat"><strong data-stat-cards>0</strong><span>Flashcards Revistos</span></div>
+        <p class="academy-hero__subtitle">Trilhas estruturadas, revisão activa e avaliações clínicas personalizadas.</p>
+        <div class="academy-hero__side">
+          <div class="academy-stats">
+            <div class="academy-stat"><span class="academy-stat__icon"><svg viewBox="0 0 24 24"><path d="M4 6h16v13H4zM9 6V4h6v2M8 12h8M8 16h5"/></svg></span><span class="academy-stat__text"><strong data-stat-lessons>0</strong><span>Aulas Concluídas</span></span></div>
+            <div class="academy-stat"><span class="academy-stat__icon"><svg viewBox="0 0 24 24"><path d="M12 3 4 7v5c0 5 3.5 8 8 9 4.5-1 8-4 8-9V7l-8-4Z"/><path d="m9 12 2 2 4-4"/></svg></span><span class="academy-stat__text"><strong data-stat-quiz>0%</strong><span>Média em Quizzes</span></span></div>
+            <div class="academy-stat"><span class="academy-stat__icon"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M8 6v12M12 6v12M16 6v12"/></svg></span><span class="academy-stat__text"><strong data-stat-cards>0</strong><span>Flashcards Revistos</span></span></div>
+          </div>
+          <button type="button" class="academy-generate" data-open-plan>✦ Gerar Plano de Estudo</button>
         </div>
-        <button type="button" class="academy-generate" data-open-plan>+ Gerar Plano de Estudo com IA</button>
+      </div>
+      <div class="academy-hero__visual">
+        <div class="academy-hero__logo-glow"><img src="/criza-logo.png" alt="Logótipo CRIZA" /></div>
+        <p>ESTUDE <span>•</span> APRENDA <span>•</span> EVOLUA COM CRIZA</p>
       </div>
     </header>
 
@@ -1144,12 +1264,12 @@ export default function renderAcademy(rootElement) {
       <div class="academy-modal__dialog">
         <header class="academy-modal__head">
           <div>
-            <span class="academy-modal__eyebrow">Medical Tutor</span>
+            <span class="academy-modal__eyebrow">Tutor Médico</span>
             <h2>Gerar Plano de Estudo com IA</h2>
           </div>
           <button type="button" class="academy-modal__close" data-close-plan aria-label="Fechar">×</button>
         </header>
-        <p class="academy-modal__hint">Escreva um tema e o Medical Tutor gera um roteiro estruturado em tópicos, guardado nesta sessão para estudo imediato.</p>
+        <p class="academy-modal__hint">Escreva um tema e o Tutor Médico gera um roteiro estruturado em tópicos, guardado nesta sessão para estudo imediato.</p>
         <form data-plan-form>
           <input type="text" data-plan-topic placeholder="Ex.: Sistema Cardiovascular" autocomplete="off" />
           <div class="academy-quick-topics">
@@ -1165,7 +1285,7 @@ export default function renderAcademy(rootElement) {
   </div>`;
 
   rootElement.addEventListener('click', (event) => {
-    const target = event.target.closest('[data-tab], [data-open-plan], [data-close-plan], [data-plan-topic-value], [data-clear-plan], [data-ask-plan-tutor], [data-track-modules], [data-open-module], [data-close-module], [data-mark-complete], [data-ask-tutor], [data-lab-target], [data-quiz-option], [data-generate-quiz], [data-reset-quiz], [data-flashcard-flip], [data-flashcard-action], [data-generate-flashcards]');
+    const target = event.target.closest('[data-tab], [data-open-plan], [data-close-plan], [data-plan-topic-value], [data-clear-plan], [data-ask-plan-tutor], [data-track-study], [data-open-module], [data-close-module], [data-mark-complete], [data-ask-tutor], [data-lab-target], [data-quiz-option], [data-generate-quiz], [data-reset-quiz], [data-flashcard-flip], [data-flashcard-nav], [data-flashcard-action], [data-generate-flashcards]');
     if (!target) return;
 
     if (target.dataset.tab) {
@@ -1200,11 +1320,8 @@ export default function renderAcademy(rootElement) {
       }
       return;
     }
-    if (target.dataset.trackModules) {
-      const trackId = target.dataset.trackModules;
-      if (expandedTracks.has(trackId)) expandedTracks.delete(trackId);
-      else expandedTracks.add(trackId);
-      renderTab();
+    if (target.dataset.trackStudy) {
+      openTrackModal(target.dataset.trackStudy);
       return;
     }
     if (target.dataset.openModule) {
@@ -1241,6 +1358,14 @@ export default function renderAcademy(rootElement) {
     }
     if (target.hasAttribute('data-reset-quiz')) {
       resetQuiz(filteredBank(quizState.specialty).map((item) => ({ ...item })), quizState.specialty);
+      renderTab();
+      return;
+    }
+    if (target.dataset.flashcardNav) {
+      const step = target.dataset.flashcardNav === 'next' ? 1 : -1;
+      const size = flashState.deck.length || 1;
+      flashState.index = (flashState.index + step + size) % size;
+      flashState.flipped = false;
       renderTab();
       return;
     }

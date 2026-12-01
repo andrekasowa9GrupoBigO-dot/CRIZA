@@ -88,6 +88,27 @@ async def _supabase_auth_post(path: str, payload: dict) -> dict:
     return r.json()
 
 
+async def _supabase_auth_get(path: str, token: str) -> dict:
+    async with httpx.AsyncClient(timeout=15.0) as client:
+        r = await client.get(
+            f"{SUPA_AUTH}{path}",
+            headers=_bearer_headers(token),
+        )
+    if r.status_code >= 400:
+        raise HTTPException(status_code=401, detail="Token inválido ou expirado.")
+    return r.json()
+
+
+def _profile_from_user(user: dict) -> UserProfile:
+    meta = user.get("user_metadata") or {}
+    return UserProfile(
+        user_id=user.get("id", ""),
+        email=user.get("email", ""),
+        name=meta.get("name"),
+        created_at=user.get("created_at"),
+    )
+
+
 # ---------------------------------------------------------------------------
 # Endpoints
 # ---------------------------------------------------------------------------
@@ -164,18 +185,13 @@ async def logout(authorization: str = Header(...)):
 async def me(authorization: str = Header(...)):
     """Devolve o perfil do utilizador autenticado."""
     token = authorization.removeprefix("Bearer ").strip()
-    async with httpx.AsyncClient(timeout=10.0) as client:
-        r = await client.get(
-            f"{SUPA_AUTH}/user",
-            headers=_bearer_headers(token),
-        )
-    if r.status_code >= 400:
-        raise HTTPException(status_code=401, detail="Token inválido ou expirado.")
-    user = r.json()
-    meta = user.get("user_metadata") or {}
-    return UserProfile(
-        user_id=user.get("id", ""),
-        email=user.get("email", ""),
-        name=meta.get("name"),
-        created_at=user.get("created_at"),
-    )
+    user = await _supabase_auth_get("/user", token)
+    return _profile_from_user(user)
+
+
+@router.get("/profiles", response_model=list[UserProfile])
+async def profiles(authorization: str = Header(...)):
+    """Devolve os perfis associados ao utilizador autenticado."""
+    token = authorization.removeprefix("Bearer ").strip()
+    user = await _supabase_auth_get("/user", token)
+    return [_profile_from_user(user)]

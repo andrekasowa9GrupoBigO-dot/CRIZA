@@ -1,4 +1,4 @@
-"""Endpoint de consulta ao sistema multiagente CRIZA (Master Agent + especialistas)."""
+"""Endpoint de consulta ao sistema multiagente CRIZA (Coordenador Clínico + especialistas)."""
 
 from __future__ import annotations
 
@@ -28,7 +28,7 @@ class MultiAgentRequest(BaseModel):
         description=(
             "Especialista alvo (tutor, research, anatomy, clinical_skills, pharmacology, "
             "obstetrics, pathology, clinical_reasoning, visualization_3d, vision, voice ou "
-            "automation_memory). Se omitido, usa o Master Agent."
+            "automation_memory). Se omitido, usa o Coordenador Clínico."
         ),
     )
     context: dict[str, Any] = Field(default_factory=dict, description="Contexto clínico/anatómico adicional")

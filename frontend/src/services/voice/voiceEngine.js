@@ -63,6 +63,9 @@ class VoiceEngine {
     this.clonedSource = null;
     this.currentSpokenText = '';
     this.speechQueue = [];
+    this.isSpeaking = false;
+    this.micSuspended = false;
+    this.resumeListeningAfterSpeech = false;
   }
 
   supported() {
@@ -84,7 +87,7 @@ class VoiceEngine {
     recognition.onstart = () => { this.isRecognizing = true; };
 
     recognition.onresult = (event) => {
-      if (voiceStore.getState().status === VoiceStates.SPEAKING) return;
+      if (this.isSpeaking || voiceStore.getState().status === VoiceStates.SPEAKING) return;
 
       let interim = '';
       let finalText = '';
@@ -134,6 +137,7 @@ class VoiceEngine {
     recognition.onend = () => {
       this.isRecognizing = false;
       if (
+        !this.isSpeaking &&
         this.stream &&
         voiceStore.getState().status !== VoiceStates.SPEAKING &&
         (voiceStore.getState().wakeWordEnabled || this.activeListening)
@@ -145,8 +149,43 @@ class VoiceEngine {
     return recognition;
   }
 
+  beginSpeech() {
+    clearTimeout(this.pauseTimer);
+    this.pauseTimer = null;
+    this.resumeListeningAfterSpeech = this.activeListening && Boolean(this.stream);
+    this.activeListening = false;
+    this.finalTranscript = '';
+    voiceStore.setTranscript('');
+    this.isSpeaking = true;
+    voiceStore.setStatus(VoiceStates.SPEAKING);
+    this.safeStopRecognition();
+    if (this.stream && !this.micSuspended) {
+      this.stream.getAudioTracks().forEach((track) => { track.enabled = false; });
+      this.micSuspended = true;
+    }
+  }
+
+  restoreMicrophone() {
+    if (!this.micSuspended) return;
+    this.stream?.getAudioTracks().forEach((track) => { track.enabled = true; });
+    this.micSuspended = false;
+  }
+
+  finishSpeech() {
+    this.isSpeaking = false;
+    if (voiceStore.getState().status === VoiceStates.SPEAKING) voiceStore.setStatus(VoiceStates.IDLE);
+    this.restoreMicrophone();
+    if (this.resumeListeningAfterSpeech && this.stream) {
+      this.resumeListeningAfterSpeech = false;
+      this.activeListening = true;
+      voiceStore.setStatus(VoiceStates.LISTENING);
+      this.safeStartRecognition();
+    }
+  }
+
   safeStartRecognition() {
     if (this.isRecognizing) return;
+    if (this.isSpeaking) return;
     if (voiceStore.getState().status === VoiceStates.SPEAKING) return;
     if (!this.recognition || !this.stream) return;
     try {
@@ -239,6 +278,7 @@ class VoiceEngine {
   stopListening() {
     clearTimeout(this.pauseTimer);
     this.activeListening = false;
+    this.resumeListeningAfterSpeech = false;
     this.safeStopRecognition();
     if (this.stream) {
       this.stream.getTracks().forEach((track) => track.stop());
@@ -303,7 +343,7 @@ class VoiceEngine {
       voiceStore.setStatus(VoiceStates.IDLE);
       return;
     }
-    this.safeStopRecognition();
+    this.beginSpeech();
     const profileId = voiceStore.getState().voiceProfileId;
 
     if (profileId) {
@@ -327,15 +367,13 @@ class VoiceEngine {
       return;
     }
 
-    this.safeStopRecognition();
     window.speechSynthesis.cancel();
     this.speechQueue = text.replace(/[*#>`_~-]/g, ' ').replace(/\s+/g, ' ').split(/(?<=[.!?])\s+/).filter(Boolean);
 
     const speakNext = () => {
       if (this.speechQueue.length === 0) {
         this.currentSpokenText = '';
-        voiceStore.setTranscript('');
-        voiceStore.setStatus(VoiceStates.IDLE);
+        this.finishSpeech();
         return;
       }
       const sentence = this.speechQueue.shift();
@@ -348,20 +386,24 @@ class VoiceEngine {
       } else {
         utterance.lang = 'pt-PT';
       }
-      utterance.rate = 1;
+      utterance.rate = voiceStore.getState().speechRate || 1;
       utterance.pitch = 1;
       utterance.onstart = () => {
-        this.safeStopRecognition();
+        this.isSpeaking = true;
         voiceStore.setStatus(VoiceStates.SPEAKING);
-        voiceStore.setTranscript(sentence);
+        this.safeStopRecognition();
       };
       utterance.onend = () => {
-        if (voiceStore.getState().status === VoiceStates.SPEAKING) speakNext();
+        if (voiceStore.getState().status !== VoiceStates.SPEAKING) {
+          this.finishSpeech();
+          return;
+        }
+        speakNext();
       };
       utterance.onerror = (event) => {
-        if (event.error !== 'canceled' && event.error !== 'interrupted') {
-          voiceStore.setError(`Erro de síntese de voz: ${event.error}`);
-        }
+        if (event.error === 'canceled' || event.error === 'interrupted') return;
+        voiceStore.setError(`Erro de síntese de voz: ${event.error}`);
+        this.finishSpeech();
       };
       window.speechSynthesis.speak(utterance);
     };
@@ -370,7 +412,6 @@ class VoiceEngine {
   }
 
   async playClonedAudioBuffer(arrayBuffer) {
-    this.safeStopRecognition();
     const context = this.audioContext || new (window.AudioContext || window.webkitAudioContext)();
     this.audioContext = context;
     if (context.state === 'suspended') await context.resume();
@@ -390,10 +431,8 @@ class VoiceEngine {
     source.start();
     source.onended = () => {
       if (this.clonedSource === source) this.clonedSource = null;
-      if (voiceStore.getState().status === VoiceStates.SPEAKING) {
-        voiceStore.setStatus(VoiceStates.IDLE);
-        voiceStore.setAudioLevel(0);
-      }
+      voiceStore.setAudioLevel(0);
+      this.finishSpeech();
     };
   }
 
@@ -409,10 +448,13 @@ class VoiceEngine {
     window.speechSynthesis?.cancel();
     this.speechQueue = [];
     this.currentSpokenText = '';
+    this.isSpeaking = false;
+    this.resumeListeningAfterSpeech = false;
     if (this.clonedSource) {
       try { this.clonedSource.stop(); } catch (_) {}
       this.clonedSource = null;
     }
+    this.restoreMicrophone();
     voiceStore.setAudioLevel(0);
   }
 

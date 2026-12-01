@@ -11,9 +11,9 @@ class MasterRouter:
     async def route_message(self, message: str) -> tuple[str, str]:
         normalized = message.lower()
         if any(term in normalized for term in MEDICAL_TERMS):
-            agent = "Medical Tutor"
+            agent = "Tutor Médico"
         else:
-            agent = "Master Agent"
+            agent = "Coordenador Clínico"
 
         response = await model_gateway.generate(message)
         return agent, response

@@ -6,6 +6,7 @@ import { AGENT_OPTIONS, setSelectedAgent } from '../../stores/agent/agentSelecti
 import { resolveSessionId } from '../../stores/session/sessionStore.js';
 import { queuePrompt, queueTrainingAgent } from '../../stores/session/handoffStore.js';
 import { getClinicalSummary } from '../../stores/progress/clinicalProgressStore.js';
+import { getDisplayName } from '../../services/api/authService.js';
 
 const TOTAL_AGENTS = AGENT_OPTIONS.length;
 const EXAMPLE_PROMPT = 'Explique a fisiologia do coração ou mostre a anatomia do fígado';
@@ -15,8 +16,8 @@ const FALLBACK_PROMPTS = [
   'Quais são os sinais de alerta numa pneumonia?',
 ];
 const SPECIALISTS = [
-  { key: 'tutor', name: 'Tutor', specialty: 'Ensino médico' },
-  { key: 'anatomy', name: 'Anatomia', specialty: 'Anatomia & Fisiologia' },
+  { key: 'tutor', name: 'Tutor Médico', specialty: 'Ensino médico' },
+  { key: 'anatomy', name: 'Anatomia e Fisiologia', specialty: 'Anatomia e Fisiologia' },
   { key: 'pharmacology', name: 'Farmacologia', specialty: 'Fármacos e interações' },
   { key: 'clinical_reasoning', name: 'Raciocínio Clínico', specialty: 'Diagnóstico diferencial' },
 ];
@@ -63,41 +64,16 @@ function askMasterAgent(text) {
   navigate('/assistant');
 }
 
-function avatarSvg() {
-  return `<svg viewBox="0 0 64 64" aria-hidden="true" class="holo-avatar-svg">
-    <defs><linearGradient id="coatGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e8fffb"/><stop offset="1" stop-color="#9dd8cf"/></linearGradient></defs>
-    <circle cx="32" cy="20" r="10" fill="#c9e8e2"/>
-    <path d="M23 18q9-12 18 0v7q-9 6-18 0z" fill="#173847"/>
-    <path d="M14 62V42q0-7 7-9l11 4 11-4q7 2 7 9v20z" fill="url(#coatGrad)"/>
-    <path d="M28 37l4 7 4-7v25h-8z" fill="#1d5661"/>
-    <path d="M23 39q2 15 11 15t11-15" fill="none" stroke="#0f2d38" stroke-width="2.6" stroke-linecap="round"/>
-    <circle cx="45" cy="55" r="3.4" fill="#14b8a6" stroke="#0f2d38" stroke-width="1.4"/>
-    <path d="M13 46h6M45 46h6" stroke="#14b8a6" stroke-width="2" stroke-linecap="round"/>
-  </svg>`;
-}
+const specialistIcons = {
+  tutor: `<svg viewBox="0 0 64 64" aria-hidden="true" class="holo-avatar-svg"><path d="M8 24 32 12l24 12-24 12L8 24Z" fill="none" stroke="#5eead4" stroke-width="2.4" stroke-linejoin="round"/><path d="M16 30v12c8 6 24 6 32 0V30" fill="none" stroke="#14b8a6" stroke-width="2.4" stroke-linecap="round"/><path d="M52 26v15" fill="none" stroke="#5eead4" stroke-width="2.4" stroke-linecap="round"/></svg>`,
+  anatomy: `<svg viewBox="0 0 64 64" aria-hidden="true" class="holo-avatar-svg"><path d="M32 54S12 42 12 26a10 10 0 0 1 20-6 10 10 0 0 1 20 6c0 16-20 28-20 28Z" fill="none" stroke="#5eead4" stroke-width="2.4" stroke-linejoin="round"/><path d="M18 30h8l3-6 5 12 4-8 3 2h5" fill="none" stroke="#14b8a6" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  pharmacology: `<svg viewBox="0 0 64 64" aria-hidden="true" class="holo-avatar-svg"><rect x="14" y="24" width="36" height="18" rx="9" transform="rotate(-35 32 33)" fill="none" stroke="#5eead4" stroke-width="2.4"/><path d="m26 23 12 20" fill="none" stroke="#14b8a6" stroke-width="2.2" stroke-linecap="round"/><path d="M18 46h8M38 18h8" fill="none" stroke="#14b8a6" stroke-width="2.2" stroke-linecap="round"/></svg>`,
+  clinical_reasoning: `<svg viewBox="0 0 64 64" aria-hidden="true" class="holo-avatar-svg"><path d="M26 14a9 9 0 0 0-9 9v3a8 8 0 0 0-2 15 9 9 0 0 0 11 8 8 8 0 0 0 14 0 9 9 0 0 0 11-8 8 8 0 0 0-2-15v-3a9 9 0 0 0-9-9 8 8 0 0 0-14 0Z" fill="none" stroke="#5eead4" stroke-width="2.4" stroke-linejoin="round"/><path d="M32 18v30M24 28h16M22 39h20" fill="none" stroke="#14b8a6" stroke-width="2.2" stroke-linecap="round"/></svg>`,
+};
 
 const heroEcg = `<svg class="holo-ecg" viewBox="0 0 360 60" preserveAspectRatio="none" aria-hidden="true">
   <defs><linearGradient id="ecgGrad" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#14b8a6" stop-opacity="0"/><stop offset="0.25" stop-color="#14b8a6" stop-opacity="0.95"/><stop offset="0.75" stop-color="#5eead4" stop-opacity="0.95"/><stop offset="1" stop-color="#14b8a6" stop-opacity="0"/></linearGradient></defs>
   <path d="${ecgPath}" fill="none" stroke="url(#ecgGrad)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-</svg>`;
-
-const bodySvg = `<svg class="holo-body" viewBox="0 0 240 400" aria-hidden="true">
-  <defs>
-    <linearGradient id="bodyFill" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#14b8a6" stop-opacity="0.22"/><stop offset="0.5" stop-color="#2dd4bf" stop-opacity="0.08"/><stop offset="1" stop-color="#0ea5e9" stop-opacity="0.18"/></linearGradient>
-    <filter id="bodyGlow"><feGaussianBlur stdDeviation="5" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
-  </defs>
-  <g filter="url(#bodyGlow)" fill="url(#bodyFill)" stroke="#2dd4bf" stroke-width="1.4" stroke-opacity="0.65">
-    <circle cx="120" cy="43" r="29"/>
-    <path d="M106 70h28l7 22 38 18q12 6 14 22l12 74q2 13-11 16l-16 3-7-58-5 84 12 88q2 13-11 15l-25 2-9-92-10 92-25-2q-13-2-11-15l12-88-5-84-7 58-16-3q-13-3-11-16l12-74q2-16 14-22l38-18z"/>
-    <path d="M92 96q28 18 56 0"/>
-    <path d="M95 132q25 14 50 0M93 156q27 12 54 0"/>
-  </g>
-  <g fill="none" stroke="#5eead4" stroke-width="1.2" stroke-opacity="0.5">
-    <path d="M120 72v24M60 118h120M48 216h144M84 330h72"/>
-    <circle cx="120" cy="118" r="46" stroke-dasharray="4 7"/>
-    <circle cx="120" cy="200" r="82" stroke-dasharray="3 9" stroke-opacity="0.3"/>
-  </g>
-  <g fill="#5eead4" opacity="0.9"><circle cx="120" cy="118" r="3"/><circle cx="120" cy="200" r="3"/><circle cx="60" cy="118" r="2.5"/><circle cx="180" cy="118" r="2.5"/></g>
 </svg>`;
 
 const microphoneSvg = `<svg viewBox="0 0 80 80" aria-hidden="true">
@@ -128,16 +104,15 @@ export default function renderDashboard(rootElement) {
     <div class="page dashboard-page criza-dashboard">
       <section class="holo-hero" aria-labelledby="holo-hero-title">
         <div class="holo-hero__content">
-          <p class="holo-hero__eyebrow">CRIZA AI // CENTRO DE ESTUDO MÉDICO</p>
-          <h1 id="holo-hero-title">Olá, <span class="holo-accent">André Kasowa!</span></h1>
+          <h1 id="holo-hero-title">Olá, <span class="holo-accent" data-hero-name>${escapeHtml(getDisplayName())}!</span></h1>
           <p class="holo-hero__subtitle">Bem-vindo ao CRIZA AI — O seu centro de estudo médico inteligente.</p>
-          <div class="holo-status" data-hero-status><span class="holo-status__dot"></span><span data-hero-status-text>A verificar o Master Agent…</span></div>
+          <div class="holo-status" data-hero-status><span data-hero-status-text>● A verificar a plataforma…</span></div>
           ${heroEcg.replace('class="holo-ecg"', 'class="holo-ecg holo-ecg--hero"')}
           <form class="holo-ask" data-ask-form>
-            <button class="holo-ask__voice" type="button" data-voice-shortcut aria-label="Atalho de voz" title="Falar com o Master Agent">
+            <button class="holo-ask__voice" type="button" data-voice-shortcut aria-label="Atalho de voz" title="Falar com o Assistente CRIZA">
               <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4M8 21h8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
             </button>
-            <input type="text" name="question" autocomplete="off" placeholder="Perguntar ao Master Agent..." aria-label="Perguntar ao Master Agent" />
+            <input type="text" name="question" autocomplete="off" placeholder="Perguntar ao Assistente CRIZA..." aria-label="Perguntar ao Assistente CRIZA" />
             <button class="holo-ask__submit" type="submit" aria-label="Enviar pergunta">→</button>
           </form>
           <button class="holo-suggestion" type="button" data-prompt="${escapeHtml(EXAMPLE_PROMPT)}">⚡ Exemplo: ${escapeHtml(EXAMPLE_PROMPT)}</button>
@@ -145,26 +120,26 @@ export default function renderDashboard(rootElement) {
         <div class="holo-hero__visual">
           <div class="holo-figure">
             <div class="holo-figure__halo"></div>
-            ${bodySvg}
+            <div class="holo-logo"><img src="/criza-logo.png" alt="Logótipo CRIZA" /></div>
             <div class="holo-figure__ring holo-figure__ring--one"></div>
             <div class="holo-figure__ring holo-figure__ring--two"></div>
           </div>
-          <p class="holo-motto">ESTUDE <span>•</span> APRENDA <span>•</span> EVOLUA COM CRIZA AI</p>
+          <p class="holo-motto">ESTUDE <span>•</span> APRENDA <span>•</span> EVOLUA COM CRIZA</p>
         </div>
       </section>
 
       <section class="holo-kpis" aria-label="Indicadores do sistema">
         <article class="holo-kpi card">
           <span class="holo-kpi__icon" aria-hidden="true">◆</span>
-          <span class="holo-kpi__label">Agentes Activos</span>
+          <span class="holo-kpi__label">Especialidades Ativas</span>
           <strong class="holo-kpi__value">${TOTAL_AGENTS} <small>/ ${TOTAL_AGENTS}</small></strong>
-          <small class="holo-kpi__hint">Coordenação LangGraph</small>
+          <small class="holo-kpi__hint">Especialidades Médicas</small>
         </article>
         <article class="holo-kpi card">
           <span class="holo-kpi__icon" aria-hidden="true">▤</span>
-          <span class="holo-kpi__label">Base de Conhecimento (RAG)</span>
+          <span class="holo-kpi__label">Base de Conhecimento</span>
           <strong class="holo-kpi__value" data-kpi-chunks>0</strong>
-          <small class="holo-kpi__hint">Blocos Indexados</small>
+          <small class="holo-kpi__hint">Tópicos Indexados</small>
         </article>
         <article class="holo-kpi card">
           <span class="holo-kpi__icon" aria-hidden="true">✦</span>
@@ -188,7 +163,7 @@ export default function renderDashboard(rootElement) {
           <article class="holo-access card">
             <div class="holo-access__art holo-access__art--voice">${microphoneSvg}</div>
             <h3>Assistente Multimodal</h3>
-            <p>Faça perguntas por voz ou texto com o Master Agent.</p>
+            <p>Faça perguntas por voz ou texto com o Assistente CRIZA.</p>
             <button class="holo-pill" type="button" data-route="/assistant">Iniciar Agora →</button>
           </article>
           <article class="holo-access card">
@@ -217,10 +192,10 @@ export default function renderDashboard(rootElement) {
         <div class="holo-specialists">
           ${SPECIALISTS.map((specialist) => `
             <article class="holo-specialist card">
-              <div class="holo-specialist__avatar">${avatarSvg()}</div>
+              <div class="holo-specialist__avatar">${specialistIcons[specialist.key]}</div>
               <h3>${escapeHtml(specialist.name)}</h3>
               <p class="holo-specialist__specialty">${escapeHtml(specialist.specialty)}</p>
-              <p class="holo-specialist__stat"><strong data-specialist-chunks="${specialist.key}">0</strong> blocos indexados</p>
+              <p class="holo-specialist__stat"><strong data-specialist-chunks="${specialist.key}">0</strong> tópicos indexados</p>
               <div class="holo-specialist__actions">
                 <button class="holo-btn holo-btn--accent" type="button" data-chat-agent="${specialist.key}">▶ Conversar</button>
                 <button class="holo-btn holo-btn--dark" type="button" data-train-agent="${specialist.key}">Treinar</button>
@@ -295,10 +270,10 @@ export default function renderDashboard(rootElement) {
   });
 
   getHealth().then(() => {
-    statusText.textContent = `Master Agent Online • ${TOTAL_AGENTS} Especialistas Activos`;
+    statusText.textContent = `● Plataforma Ativa • ${TOTAL_AGENTS} Especialidades Médicas`;
     statusElement.classList.add('is-online');
   }).catch(() => {
-    statusText.textContent = 'Master Agent Offline • 0 Especialistas Activos';
+    statusText.textContent = '● Plataforma Indisponível • 0 Especialidades Médicas';
     statusElement.classList.add('is-offline');
   });
 
@@ -366,6 +341,13 @@ export default function renderDashboard(rootElement) {
     const { total, average } = getClinicalSummary();
     badge.textContent = `${total} caso(s) resolvido(s) • ${average}% médio`;
   };
+
+  const syncHeroName = () => {
+    const element = rootElement.querySelector('[data-hero-name]');
+    if (element) element.textContent = getDisplayName();
+  };
+  window.addEventListener('criza:user-changed', syncHeroName);
+  syncHeroName();
 
   window.addEventListener('criza:clinical-progress', updateClinicalProgress);
   updateClinicalProgress();

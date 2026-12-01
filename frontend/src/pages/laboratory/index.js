@@ -67,7 +67,7 @@ function _material(sub, name) {
   let color = 0xbfc7d1;
   if (sub === 'muscular') {
     key = /(fascia|tendon|aponeurosis|retinaculum)/.test(n) ? 'fascia' : 'muscle';
-    color = key === 'fascia' ? 0xe2e8f0 : 0x9e2a2b;
+    color = key === 'fascia' ? 0xe6d8c3 : 0xb8322a;
   } else if (sub === 'skeletal') { key = 'bone'; color = 0xe8dec8; }
   else if (sub === 'insertions') { key = 'insertion'; color = 0xf4c7a1; }
   else if (sub === 'joints') { key = 'joint'; color = 0x7dd3fc; }
@@ -331,24 +331,18 @@ export default function render(root) {
     right.innerHTML = `
       <div class="lab-inspector-head">
         <span class="lab-inspector-icon" data-insp-icon>◎</span>
-        <div><h2 data-insp-name>Nenhuma estrutura seleccionada</h2><p data-insp-latin>—</p></div>
+        <div><h2 data-insp-name>Nenhuma estrutura seleccionada</h2></div>
         <span class="lab-inspector-badge" data-insp-badge>● Inactivo</span>
       </div>
       <p class="lab-inspector-desc" data-insp-description>Selecione uma estrutura no modelo 3D, numa das 9 coleções ou use a pesquisa para começar.</p>
-      <div class="lab-inspector-meta" data-insp-meta></div>
       <div class="lab-inspector-section">
-        <h3>Subestruturas Principais <small data-insp-count>(0 estruturas)</small></h3>
-        <div class="lab-substructures" data-insp-substructures></div>
-        <button class="lab-link" type="button" data-insp-more>Ver mais estruturas -&gt;</button>
-      </div>
-      <div class="lab-inspector-section">
-        <h3>Controles Avançados</h3>
+        <h3>Controlos Rápidos</h3>
         <label class="lab-switch"><span>Mostrar Nomes Anatómicos</span><input type="checkbox" data-toggle-labels checked /></label>
         <label class="lab-switch"><span>Modo de Transparência</span><input type="checkbox" data-toggle-transparency /></label>
         <label class="lab-switch"><span>Iluminação Dinâmica</span><input type="checkbox" data-toggle-lighting checked /></label>
       </div>
       <div class="lab-inspector-section lab-ai-section">
-        <h3>AssistenteIA</h3>
+        <h3>Análise Clínica</h3>
         <div class="lab-ai-actions">
           <button type="button" data-ai="explain">Explicar Estrutura</button>
           <button type="button" data-ai="function">Função Principal</button>
@@ -489,6 +483,8 @@ export default function render(root) {
       _candidateKeys(mesh.name).forEach((k) => { if (!state.meshByName.has(k)) state.meshByName.set(k, mesh); });
     }
 
+    const EXTERNAL_VISCERAL = /penis|scrotum|testis|testicle|vulva|clitoris|labium|perineum|pudend/i;
+
     function _registerCompleteMesh(mesh) {
       if (!mesh || !mesh.isMesh) return;
       const extras = mesh.userData || {};
@@ -509,6 +505,10 @@ export default function render(root) {
       const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
       mats.forEach((m) => { if (m && m.emissive) m.emissiveIntensity = 0; });
       mesh.visible = state.visibleSystems.has(systemId);
+      if (systemId === 'visceral' && EXTERNAL_VISCERAL.test(sourceName)) {
+        mesh.userData.externalVisceral = true;
+        mesh.visible = false;
+      }
       state.meshes.push(mesh);
       _candidateKeys(sourceName).forEach((k) => { if (!state.meshByName.has(k)) state.meshByName.set(k, mesh); });
     }
@@ -523,6 +523,8 @@ export default function render(root) {
         });
         const sceneObj = gltf?.scene || gltf;
         if (!sceneObj || typeof sceneObj.traverse !== 'function') return false;
+        bodyGroup.add(sceneObj);
+        sceneObj.updateMatrixWorld(true);
         let nodes = 0;
         let meshes = 0;
         sceneObj.traverse((node) => {
@@ -533,7 +535,6 @@ export default function render(root) {
             _registerCompleteMesh(node);
           }
         });
-        bodyGroup.add(sceneObj);
         state.loaded.add(COMPLETE_MODEL_URL);
         state.completeModel = true;
         console.info(`[Lab] ${COMPLETE_MODEL_URL}: ${nodes} nós, ${meshes} malhas completas.`);
@@ -554,6 +555,8 @@ export default function render(root) {
         });
         const sceneObj = gltf?.scene || gltf;
         if (!sceneObj || typeof sceneObj.traverse !== 'function') return false;
+        bodyGroup.add(sceneObj);
+        sceneObj.updateMatrixWorld(true);
         let nodes = 0;
         let meshes = 0;
         sceneObj.traverse((node) => {
@@ -678,11 +681,15 @@ export default function render(root) {
 
     function _applyVisibility() {
       if (state.mode === 'isolated' && state.selectedMesh) {
-        state.meshes.forEach((mesh) => { mesh.visible = mesh === state.selectedMesh; });
+        state.meshes.forEach((mesh) => { mesh.visible = !mesh.userData.externalVisceral && mesh === state.selectedMesh; });
         needsRender = true;
         return;
       }
       state.meshes.forEach((mesh) => {
+        if (mesh.userData.externalVisceral) {
+          mesh.visible = false;
+          return;
+        }
         const systemId = mesh.userData.systemId;
         if (systemId) {
           mesh.visible = state.visibleSystems.has(systemId);
@@ -701,8 +708,10 @@ export default function render(root) {
 
     function setSystemVisible(id, visible) {
       if (!SYSTEM_BY_ID[id]) return;
-      if (visible) state.visibleSystems.add(id);
-      else state.visibleSystems.delete(id);
+      if (visible) {
+        if (id === 'muscular') state.visibleSystems.delete('regions');
+        state.visibleSystems.add(id);
+      } else state.visibleSystems.delete(id);
       if (!visible && state.activeSystem === id) {
         state.activeSystem = SYSTEMS.find((system) => state.visibleSystems.has(system.id))?.id || 'all';
       }
@@ -730,7 +739,7 @@ export default function render(root) {
 
     function showAllSystems() {
       if (state.mode === 'isolated') _setMode('normal');
-      state.visibleSystems = new Set(SYSTEMS.map((system) => system.id));
+      state.visibleSystems = new Set(SYSTEMS.filter((system) => system.id !== 'regions').map((system) => system.id));
       state.outlinerExpanded = new Set(SYSTEMS.map((system) => system.id));
       _applyVisibility();
       renderOutliner();
@@ -850,6 +859,7 @@ export default function render(root) {
     }
 
     function _renderSubstructureList(meshes) {
+      if (!inspSubstructures) return;
       const list = state.showAllSubstructures ? meshes : meshes.slice(0, 6);
       inspSubstructures.innerHTML = list.length
         ? list.map((mesh, index) => `<button type="button" data-sub-mesh="${index}"><span>◇</span>${_safeText(mesh.name || 'Estrutura')}</button>`).join('')
@@ -869,21 +879,13 @@ export default function render(root) {
       state.selectedInfo = info;
       state.selectedMesh = mesh || null;
       inspName.textContent = info?.name_pt || 'Estrutura';
-      inspLatin.textContent = info?.name_la || '—';
       inspBadge.textContent = mesh ? '● Ativo' : '● Inactivo';
       inspBadge.classList.toggle('is-active', Boolean(mesh));
       inspIcon.innerHTML = `<svg viewBox="0 0 64 64" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2">${SYSTEM_BY_ID[mesh?.userData?.subsystem]?.icon || SYSTEMS[0].icon}</svg>`;
+      const system = mesh ? SYSTEMS.find((item) => item.id === mesh.userData.systemId) : null;
       inspDescription.textContent = mesh
-        ? `Estrutura ${info?.name_pt || ''} (${info?.name_la || '—'}), identificada no modelo Z-Anatomy. Clique para focar ou use o assistente para uma explicação detalhada.`
+        ? `${info?.name_pt || 'Estrutura'} — ${system?.description || 'Estrutura anatómica do corpo humano.'}`
         : 'Selecione uma estrutura no modelo 3D ou numa coleção para ver a descrição anatómica e funcional.';
-      inspMeta.innerHTML = `
-        <div><strong>Subsistema:</strong> ${_safeText(SYSTEM_LABEL[mesh?.userData?.subsystem] || SUBSYSTEM_LABEL[info?.subsystem] || SYSTEM_LABEL[info?.subsystem] || info?.subsystem || 'Anatomia Geral')}</div>
-        <div><strong>Código TA2:</strong> ${_safeText(info?.ta2_id || '—')}</div>
-        <div><strong>Polígonos:</strong> ${mesh ? _polygons(mesh) : '—'}</div>`;
-      const systemId = mesh ? _systemsForMesh(mesh)[0] : null;
-      const related = systemId ? state.meshes.filter((item) => _systemsForMesh(item).includes(systemId)) : [];
-      inspCount.textContent = `(${related.length} estruturas)`;
-      _renderSubstructureList(related);
       if (previous !== state.selectedMesh && (state.mode === 'xray' || state.mode === 'isolated' || state.transparency)) _applyMaterials();
     }
 
@@ -1200,17 +1202,11 @@ export default function render(root) {
       renderOutliner();
       updateAssembly();
       updateFooter();
-      const collection = _collectionMeshes(id);
-      const files = state.completeModel ? [COMPLETE_MODEL_URL] : _filesForSystem(id);
       inspName.textContent = `${system.number}. ${system.label}`;
-      inspLatin.textContent = system.id.toUpperCase();
       inspBadge.textContent = '● Ativo';
       inspBadge.classList.add('is-active');
       inspIcon.innerHTML = `<svg viewBox="0 0 64 64" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2">${system.icon}</svg>`;
       inspDescription.textContent = system.description;
-      inspMeta.innerHTML = `<div><strong>Coleção:</strong> ${system.number} de 9</div><div><strong>Malhas:</strong> ${collection.length}</div><div><strong>Fonte:</strong> ${state.completeModel ? 'corpo completo' : `${files.length} ficheiros`}</div>`;
-      inspCount.textContent = `(${collection.length} estruturas)`;
-      _renderSubstructureList(collection);
       aiBox.textContent = `Sistema ${system.label} adicionado ao corpo. Pergunte sobre uma estrutura específica.`;
       needsRender = true;
     }
@@ -1326,7 +1322,7 @@ export default function render(root) {
       rim.intensity = state.dynamicLighting ? 1.1 : 0.25;
       needsRender = true;
     });
-    right.querySelector('[data-insp-more]').addEventListener('click', () => {
+    right.querySelector('[data-insp-more]')?.addEventListener('click', () => {
       state.showAllSubstructures = !state.showAllSubstructures;
       renderOutliner();
       _renderSubstructureList(state.activeSystem === 'all' ? state.meshes : _collectionMeshes(state.activeSystem));

@@ -54,7 +54,7 @@ async def agents_websocket(websocket: WebSocket, session_id: str) -> None:
         await websocket.send_json({
             "type": "status",
             "stage": "planning",
-            "message": "Master Agent a analisar a solicitação...",
+            "message": "Coordenador Clínico a analisar a solicitação...",
         })
 
         if target and target in SPECIALIST_REGISTRY:
@@ -84,7 +84,7 @@ async def agents_websocket(websocket: WebSocket, session_id: str) -> None:
         await websocket.send_json({
             "type": "status",
             "stage": "synthesizing",
-            "message": "Master Agent a validar e consolidar a resposta...",
+            "message": "Coordenador Clínico a validar e consolidar a resposta...",
         })
         state.update(await master_synthesize_node(state))
 

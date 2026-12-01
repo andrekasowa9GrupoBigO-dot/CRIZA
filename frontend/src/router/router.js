@@ -1,6 +1,7 @@
 import { routes, routeAliases } from './routes.js';
 import { renderMainLayout } from '../layouts/MainLayout/index.js';
 import { renderAuthLayout } from '../layouts/AuthLayout/index.js';
+import { getCurrentUser } from '../services/api/authService.js';
 
 export class NativeRouter {
   constructor(rootElement) {
@@ -23,6 +24,21 @@ export class NativeRouter {
   async render(pathname = window.location.pathname) {
     const path = this.normalizePath(pathname);
     if (path !== pathname) history.replaceState({}, '', path);
+
+    const user = getCurrentUser();
+    if (!user && path !== '/auth') {
+      history.replaceState({}, '', '/auth');
+      return this.render('/auth');
+    }
+    if (user && !user.onboarding?.completed && path !== '/onboarding') {
+      history.replaceState({}, '', '/onboarding');
+      return this.render('/onboarding');
+    }
+    if (user?.onboarding?.completed && path === '/auth') {
+      history.replaceState({}, '', '/');
+      return this.render('/');
+    }
+
     this.currentPath = path;
     const route = routes[path];
 
@@ -52,6 +68,9 @@ export class NativeRouter {
 
       if (route.layout === 'AuthLayout') {
         renderAuthLayout(this.rootElement, pageRoot);
+      } else if (route.layout === 'OnboardingLayout') {
+        this.rootElement.innerHTML = '';
+        this.rootElement.append(pageRoot);
       } else {
         renderMainLayout(this.rootElement, this, pageRoot);
       }

@@ -48,7 +48,7 @@ class ModelGateway:
 
         return settings.gemini_model or "gemini-2.5-flash"
 
-    async def generate(self, message: str, history: list[dict] | None = None, agent_name: str = "Medical Tutor") -> str:
+    async def generate(self, message: str, history: list[dict] | None = None, agent_name: str = "Tutor Médico") -> str:
         provider = self._resolve_provider()
         system_prompt = (
             "És o CRIZA, mentor inteligente de Medicina em Português. Conversa de forma natural, calorosa e clara. "
@@ -76,7 +76,7 @@ class ModelGateway:
 
         return self._generate_dynamic_fallback(message, agent_name)
 
-    async def _generate_gemini(self, system_prompt: str, message: str, history: list[dict] | None, agent_name: str = "Medical Tutor") -> str:
+    async def _generate_gemini(self, system_prompt: str, message: str, history: list[dict] | None, agent_name: str = "Tutor Médico") -> str:
         contents = []
         for item in history or []:
             role = "model" if item.get("role") == "assistant" else "user"

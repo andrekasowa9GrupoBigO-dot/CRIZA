@@ -19,11 +19,43 @@ HUMAN_TONE_GUIDANCE = (
 )
 
 
+def _format_profile_value(value: Any) -> str:
+    """Formata um valor do Perfil Inteligente sem inventar informação."""
+    if isinstance(value, list):
+        return ", ".join(str(item) for item in value if item)
+    if isinstance(value, dict):
+        return "; ".join(
+            f"{key}: {_format_profile_value(item)}"
+            for key, item in value.items()
+            if item
+        )
+    return str(value or "")
+
+
+def student_profile_guidance(context: dict[str, Any]) -> str:
+    """Devolve instruções de personalização baseadas apenas no perfil fornecido."""
+    profile = context.get("student_profile") if isinstance(context, dict) else None
+    if not isinstance(profile, dict) or not profile:
+        return ""
+    labels = ("Contexto Académico", "Contexto de Aprendizagem", "Contexto de Interacção")
+    sections = []
+    for label in labels:
+        section = profile.get(label)
+        if isinstance(section, dict) and section:
+            sections.append(f"{label}: {_format_profile_value(section)}")
+    if not sections:
+        sections.append(_format_profile_value(profile))
+    return (
+        "Perfil Inteligente do estudante — personaliza a resposta estritamente com estes dados "
+        "(não inventes preferências que aqui não estejam):\n" + "\n".join(sections)
+    )
+
+
 class BaseSpecialistAgent(ABC):
     """Contrato comum a todos os agentes especialistas.
 
     Cada especialista recebe o estado partilhado, extrai a instrução que o
-    Master Agent lhe delegou e produz um parecer em Português natural, empático
+    Coordenador Clínico lhe delegou e produz um parecer em Português natural, empático
     e com rigor científico.
     """
 
@@ -46,6 +78,9 @@ class BaseSpecialistAgent(ABC):
         llm = get_llm(temperature=0.3)
         llm_error: str | None = None
         system_prompt = f"{self.system_prompt}\n\n{HUMAN_TONE_GUIDANCE}"
+        profile_guidance = student_profile_guidance(context)
+        if profile_guidance:
+            system_prompt += f"\n\n{profile_guidance}"
         try:
             response = await llm.ainvoke(
                 [
@@ -98,7 +133,7 @@ class BaseSpecialistAgent(ABC):
         return knowledge, examples
 
     def _delegated_instruction(self, state: MultiAgentState) -> str:
-        """Extrai a instrução destinada a este agente do plano do Master Agent."""
+        """Extrai a instrução destinada a este agente do plano do Coordenador Clínico."""
         for task in state.get("execution_plan") or []:
             if isinstance(task, dict) and task.get("agent") == self.name:
                 return str(task.get("instruction") or "")
@@ -115,7 +150,7 @@ class BaseSpecialistAgent(ABC):
         """Monta o prompt com instrução, contexto, conhecimento RAG e exemplos."""
         parts = [f"Pergunta original do utilizador: {query}"]
         if instruction and instruction != query:
-            parts.append(f"Tarefa delegada pelo Master Agent: {instruction}")
+            parts.append(f"Tarefa delegada pelo Coordenador Clínico: {instruction}")
         if context:
             parts.append(f"Contexto clínico/anatómico: {context}")
         if knowledge:
@@ -150,5 +185,5 @@ class BaseSpecialistAgent(ABC):
 
     @abstractmethod
     def specialty_summary(self) -> str:
-        """Descrição curta da especialidade, usada pelo Master Agent ao planear."""
+        """Descrição curta da especialidade, usada pelo Coordenador Clínico ao planear."""
         raise NotImplementedError

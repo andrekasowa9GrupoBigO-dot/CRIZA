@@ -1,9 +1,9 @@
-import { API_URL } from './api/apiClient.js';
+import { API_BASE_URL } from '../config/env.js';
 
 const DEFAULT_TIMEOUT_MS = 120000;
 
 function networkErrorMessage() {
-  return `Não foi possível contactar o servidor CRIZA em ${API_URL}. Confirme que o backend FastAPI está em execução na porta 8000.`;
+  return `Não foi possível contactar o servidor CRIZA em ${API_BASE_URL}. Confirme que o backend FastAPI está em execução na porta 8000.`;
 }
 
 function reportProgress(onProgress, percent, label) {
@@ -30,7 +30,7 @@ async function request(path, { body, headers = {}, timeoutMs = DEFAULT_TIMEOUT_M
   if (!isForm) finalHeaders['Content-Type'] = 'application/json';
 
   try {
-    const response = await fetch(`${API_URL}${path}`, {
+    const response = await fetch(`${API_BASE_URL}${path}`, {
       ...rest,
       body,
       headers: finalHeaders,
@@ -92,7 +92,7 @@ export function ingestText({ agentName, sourceTitle, content, onProgress = null 
 export function ingestPdf({ agentName, file, sourceTitle = '', onProgress = null, timeoutMs = DEFAULT_TIMEOUT_MS }) {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.open('POST', `${API_URL}/api/training/ingest-pdf`, true);
+    xhr.open('POST', `${API_BASE_URL}/api/training/ingest-pdf`, true);
     xhr.timeout = timeoutMs;
     xhr.responseType = 'text';
 

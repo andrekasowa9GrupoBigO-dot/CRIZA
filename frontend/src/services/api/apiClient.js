@@ -1,13 +1,13 @@
-const DEFAULT_API_URL = 'http://127.0.0.1:8000';
+import { API_BASE_URL } from '../../config/env.js';
 
-export const API_URL = (import.meta.env?.VITE_API_URL || DEFAULT_API_URL).replace(/\/$/, '');
+export const API_URL = API_BASE_URL;
 
 export async function apiRequest(path, options = {}) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), options.timeoutMs || 8000);
 
   try {
-    const response = await fetch(`${API_URL}${path}`, {
+    const response = await fetch(`${API_BASE_URL}${path}`, {
       ...options,
       signal: controller.signal,
       headers: {

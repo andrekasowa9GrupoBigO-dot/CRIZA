@@ -1,1 +1,1 @@
-"""Pacote de agentes do CRIZA (especialistas, Master Agent e orquestrador)."""
+"""Pacote de agentes do CRIZA (especialistas, Coordenador Clínico e orquestrador)."""

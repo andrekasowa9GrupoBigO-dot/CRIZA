@@ -118,7 +118,7 @@ async def generate_script(topic: str, context: str | None, language: str = "pt",
     try:
         raw = await model_gateway.generate(
             f"Tema: {topic}{context_text}\n\n{prompt}",
-            agent_name="Medical Research",
+            agent_name="Investigação Científica",
             agent_specialty="Pesquisa Científica",
         )
         parsed = _parse_script(raw, topic, language, focus_organ)

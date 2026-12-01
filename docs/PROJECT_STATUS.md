@@ -1056,3 +1056,962 @@ começando apenas com o Sistema Esquelético visível.
 - Abrir `/laboratory` num browser, confirmar orientação frente/trás, montagem
   progressiva, contadores e desempenho; se necessário, ajustar a escala inicial
   ou limitar a renderização de sistemas muito densos.
+
+## Auditoria Pre-Deploy - Backend, Frontend, Auth, Rotas e Assets (CONCLUIDA)
+
+**Data:** 2026-11-29
+
+**Objectivo:** auditar o fluxo end-to-end antes do deploy, eliminar URLs
+hardcoded, validar a Sidebar e as rotas oficiais, confirmar os assets 3D e
+executar testes de API com `fastapi.testclient.TestClient`.
+
+### Correcoes aplicadas
+
+- Novo `frontend/src/config/env.js` com `API_BASE_URL` e `WS_BASE_URL`
+  (`VITE_API_URL` / `VITE_WS_URL`, fallback local `http://127.0.0.1:8000`).
+- `apiClient.js` passou a importar `API_BASE_URL` do config central; mantem o
+  alias `API_URL` para compatibilidade.
+- `multiagentApi.js`, `trainingApi.js`, `chatWebSocket.js`,
+  `voiceProfileService.js`, `knowledgeService.js` e `chatService.js`
+  passaram a usar `API_BASE_URL` / `WS_BASE_URL`.
+- A mensagem de erro do Assistente deixou de mostrar `http://localhost:8000`
+  fixo e usa o URL configurado.
+- O router de autenticacao foi montado em `backend/app/api/v1/__init__.py`
+  (`/api/auth/register`, `/api/auth/login`, `/api/auth/logout`,
+  `/api/auth/me`, `/api/auth/profiles`).
+- Novo endpoint `GET /api/auth/profiles` devolve o perfil do utilizador
+  autenticado; `GET /api/auth/me` foi refatorado para o mesmo helper Supabase.
+- Novo `frontend/src/services/api/authService.js`; `authStore` passou a
+  persistir `accessToken`/`user` em `localStorage`; o formulario de
+  login/registo passou a chamar o backend real, mostrando erros e mantendo o
+  botao de demonstracao.
+- Sidebar confirmada com 4 grupos / 9 itens; rotas oficiais e aliases
+  (`/` -> `/dashboard`, `/history` -> `/assistant`, `/research` ->
+  `/library`, `/integrations` -> `/settings`) mantidos.
+- Caminho do GLB confirmado:
+  `frontend/public/models/z-anatomy-complete.glb` (33,01 MB), usado por
+  `COMPLETE_MODEL_URL` no Laboratorio.
+
+### Validacao executada
+
+- `backend/.venv/Scripts/python.exe -m unittest discover -s tests -v`:
+  **16 testes OK**, cobrindo auth register/login/me/profiles,
+  training ingest-text/stats/documents/delete/feedback, multiagente
+  coordenado/direto/desconhecido, historico e WebSocket `/ws/agents`.
+- `npm run build` em `frontend/`: **OK** (61 modulos; chunk do laboratorio
+  `709,01 kB`, aviso >500 kB pre-existente).
+- Grep de `localhost:8000` / `127.0.0.1:8000` em `frontend/src`: apenas o
+  fallback central em `frontend/src/config/env.js`.
+- Nenhum ficheiro de modelo >95 MB; GLB completo presente no build e no
+  diretorio publico.
+
+### Notas e limitacoes
+
+- O registo/login depende do Supabase configurado em `backend/.env`; se o
+  projeto exigir confirmacao de email, o registo devolve conta criada sem
+  `access_token` e o utilizador deve confirmar o email antes de entrar.
+- Os testes usam `unittest` (o ambiente nao tem `pytest` instalado) e fazem
+  mock de Supabase, RAG, orquestrador e WebSocket para nao consumir APIs
+  externas.
+- A validacao visual do Laboratorio em browser (orientacao, FPS, montagem
+  progressiva e clipping) continua pendente.
+- A chave Gemini exposta no historico deve ser rotacionada/revogada pelo
+  utilizador, mesmo apos a sanitizacao do repositorio.
+
+### Ficheiros alterados nesta auditoria
+
+- Novos: `frontend/src/config/env.js`,
+  `frontend/src/services/api/authService.js`, `backend/tests/test_api.py`.
+- Modificados: `frontend/src/services/api/apiClient.js`,
+  `frontend/src/services/api/chatService.js`,
+  `frontend/src/services/api/knowledgeService.js`,
+  `frontend/src/services/api/voiceProfileService.js`,
+  `frontend/src/services/multiagentApi.js`,
+  `frontend/src/services/trainingApi.js`,
+  `frontend/src/services/websocket/chatWebSocket.js`,
+  `frontend/src/stores/auth/authStore.js`,
+  `frontend/src/pages/auth/index.js`,
+  `frontend/src/pages/assistant/index.js`,
+  `backend/app/api/v1/__init__.py`, `backend/app/api/v1/auth.py` e
+  `docs/PROJECT_STATUS.md`.
+
+## Polimento profissional do Assistente `/assistant` (CONCLUÍDO)
+
+**Polimento profissional do Assistente (/assistant) — remoção de textos terminal //, fix de eco TTS/Microfone e reticências limpas CONCLUÍDOS.**
+
+### Tipografia e controlos superiores
+
+- `CRIZA // ASSISTENTE MULTIMODAL` → `Assistente Clínico` em `var(--font-body)`
+  (sem `//` e sem monoespaçada).
+- HUD do orbe: `CRIZA // ONLINE` → pílula limpa `● Online` (com variante
+  `● Offline` quando `getHealth()` falha) e `AGENT ACTIVE / MEDICAL TUTOR` →
+  `Especialidade Activa` + nome do agente em caixa natural.
+- Botões superiores renomeados e ampliados: `Áudio`, `Leitura por Voz` e
+  `Ocultar Chat` / `Abrir Chat de Texto`, com `font-body`, 0,8 rem, contraste
+  reforçado, estado activo em ciano e `title` descritivo.
+- Popover de detalhes e selector de voz também humanizados (`Conversa de texto`,
+  `Voz do sistema (pt-PT)` / `Voz clonada: …`).
+
+### Indicador de espera e typewriter
+
+- Removida definitivamente a caixa flutuante `Pensamento Clínico` (HTML, JS e
+  CSS). Os eventos WebSocket `status` / `plan` apenas activam a bolha compacta
+  com `• • •` animados; deixaram de gerar listas de etapas técnicas no chat.
+- A resposta final substitui a bolha por escrita progressiva suave
+  (`typewriteText`, ~12 ms/carácter), com renderização Markdown completa no fim
+  e desactivação automática sob `prefers-reduced-motion`.
+
+### Eco TTS/Microfone
+
+- Novo estado `isSpeaking` no `voiceEngine`: `beginSpeech()` para o
+  `SpeechRecognition`, descarta transcrições pendentes e desactiva temporariamente
+  as faixas do microfone; `onstart` reforça a guarda.
+- `onresult`, `onend` e `safeStartRecognition()` ignoram transcrições/reinícios
+  enquanto `isSpeaking === true` ou o estado é `SPEAKING`.
+- `finishSpeech()` repõe o microfone e retoma a escuta apenas se esta estava
+  activa antes da leitura; `interruptAndListen()` cancela a fala sem eco.
+
+### Selos e acções
+
+- Selo `Consulta directa • Especialista: …` → `Especialidade: …`; modo
+  coordenado → `Equipa Clínica CRIZA`, com especialistas mantidos no `title`.
+- `Ouvir resposta`, `Útil`, `Corrigir`, fontes RAG e acções 3D alinhados em
+  `font-body`, sem monoespaçada robótica, com botão de leitura reposto quando a
+  síntese termina.
+
+### Validação executada
+
+- `npm run build` em `frontend/`: **OK** (61 módulos transformados, build em
+  ~13,3 s; aviso de chunk >500 kB do laboratório Three.js, pré-existente).
+- Grep de `clinical-thinking` / `data-thinking` / `setThinking` /
+  `CRIZA //` em `frontend/src`: **sem ocorrências**.
+
+### Ficheiros alterados
+
+- Modificados: `frontend/src/components/voice-core/VoiceCore.js`,
+  `frontend/src/services/voice/voiceEngine.js`,
+  `frontend/src/pages/assistant/index.js`,
+  `frontend/src/pages/assistant/assistant.css` e `docs/PROJECT_STATUS.md`.
+
+## Assistente minimalista em 4 vistas (CONCLUÍDO)
+
+**Assistente (/assistant) actualizado exactamente conforme o design de 4 vistas (Escolha Inicial + Voz + Texto + Dividido) sem poluição visual.**
+
+### 1. Tela Inicial de Escolha
+
+- Aparece quando o `/assistant` é aberto sem pergunta/agente pendente e sempre
+  que o utilizador clica em `Trocar modo`.
+- Emblema cerebral CRIZA AI com brilho ciano, título `CRIZA AI`, subtítulo
+  `Seu Assistente de Estudo em Medicina`, pergunta `Como prefere interagir com
+  o Assistente?` e apoio `Escolha o modo de consulta ideal para este momento.`
+- Dois cartões lado a lado: `Conversar por Voz` (`Iniciar por Voz →`, entra em
+  `Voz` e começa a escuta) e `Conversar por Texto` (`Iniciar por Texto →`, entra
+  em `Texto` com foco no campo).
+
+### 2. Barra Superior Unificada
+
+- Presente nas 3 vistas activas: segmentado centrado `Voz | Texto | Dividido`,
+  `Trocar modo` à direita e controlos compactos `+ Nova`, `Histórico`,
+  `Especialista`, avatares circulares de voz e `⋯` (detalhes).
+- Barra de layout arrastável e o HUD técnico anterior foram removidos; a
+  Sidebar oficial (4 grupos / 9 itens) não foi alterada.
+
+### 3. Vistas Activas
+
+- **Voz**: esfera holográfica desenhada no canvas do `VoiceCore` (sem
+  microfone interno), legenda `Estou a ouvir...` + `Fale agora, ou use o chat
+  de texto se preferir`, transcrição ao vivo e botão `Abrir Chat de Texto →`
+  (abre `Dividido`). A protecção anti-eco TTS/microfone foi preservada.
+- **Texto**: chat amplo com reticências `• • •` ao pensar, typewriter na
+  resposta final, cartão visual anatómico com `Ver Detalhes →` para
+  `/laboratory` quando existir acção 3D, e etiqueta `Fontes: X referências`.
+- **Dividido**: `Assistente de Voz` à esquerda e `Chat Clínico` à direita,
+  empilhados automaticamente abaixo de 900 px.
+
+### 4. Barra Inferior Unificada
+
+- `+` (Imagem, PDF, Estrutura 3D, Caso Clínico), microfone circular, campo
+  `Digite sua mensagem...` e botão ciano `Enviar`, sempre presentes nas 3 vistas.
+
+### Regras de continuidade
+
+- Zero menções ao termo `RAG` na interface do assistente (`Fontes: X referências`,
+  `base de conhecimento`) e zero barras `//` nos textos visíveis.
+
+### Validação executada
+
+- `npm run build` em `frontend/`: **OK** (61 módulos transformados, build em
+  ~9 s; aviso de chunk >500 kB do laboratório Three.js, pré-existente).
+- Grep de `RAG` e `//` em `frontend/src/pages/assistant`: **sem ocorrências
+  relevantes**.
+
+### Ficheiros alterados
+
+- Modificados: `frontend/src/pages/assistant/index.js`,
+  `frontend/src/pages/assistant/assistant.css`,
+  `frontend/src/components/voice-core/VoiceCore.js` e
+  `docs/PROJECT_STATUS.md`.
+
+## Refinamento minimalista do Assistente `/assistant` (CONCLUÍDO)
+
+**Refinamento minimalista do Assistente (/assistant): tela de escolha centralizada, chat inicial estilo Hero Composer, topo limpo com controles ocultáveis e modo voz despoluído.**
+
+### Centralização da tela inicial
+
+- `.assistant-welcome` usa `display: flex; flex-direction: column;
+  align-items: center; justify-content: center; min-height: calc(100vh - 60px);
+  text-align: center` e a grelha dos dois cartões ficou com
+  `margin: 0 auto; max-width: 760px; width: 100%`.
+
+### Topo ultra-limpo
+
+- Visíveis por omissão apenas `+ Nova`, `Conversas & Voz`, o segmentado
+  `Voz | Texto | Dividido` e `Trocar modo`.
+- `Conversas & Voz` abre um único popover flutuante com as conversas agrupadas
+  (`Recentes / Hoje / Ontem / Anteriores`) e a selecção circular de vozes;
+  fecha ao clicar fora. Especialista, histórico e detalhes técnicos ficaram
+  ocultos até serem pedidos.
+
+### Estado vazio do chat (Hero Composer)
+
+- Sem mensagens, o painel de texto mostra emblema ciano luminoso, saudação
+  `Olá, <Nome do Utilizador>!` (`authStore` + `getCurrentUser()`), subtítulo
+  `Pergunte sobre anatomia, farmacologia ou casos clínicos`, a caixa de comando
+  (#0d1724, raio 16 px, borda `rgba(255,255,255,0.1)`) com texto, `+`,
+  microfone, especialista e `Enviar`, e 4 pílulas: `Fisiologia Cardíaca`,
+  `Resumo Científico`, `Caso Clínico`, `Quiz de Anatomia`.
+- `syncEmptyState()` move o mesmo `<form>` entre o centro do hero e o rodapé
+  assim que a primeira mensagem é enviada ou ao abrir uma conversa antiga —
+  sem duplicar listeners nem perder anexos, voz ou WebSocket.
+
+### Modo voz despoluído
+
+- Removida a caixa escura com borda/borda desfocada em volta da legenda; o texto
+  fica directamente sobre o fundo.
+- Canvas do `VoiceCore` reduzido a 48 estrelas, 8 partículas, 3 anéis e 4 linhas
+  internas (antes 180/24/5/9).
+
+### Validação executada
+
+- `npm run build` em `frontend/`: **OK** (61 módulos transformados, build em
+  ~5,7 s; aviso de chunk >500 kB do Three.js, pré-existente).
+- Sidebar oficial (4 grupos / 9 itens) inalterada; funcionalidades de voz,
+  anexos, histórico e escrita progressiva preservadas.
+
+### Ficheiros alterados
+
+- Modificados: `frontend/src/pages/assistant/index.js`,
+  `frontend/src/pages/assistant/assistant.css`,
+  `frontend/src/components/voice-core/VoiceCore.js` e
+  `docs/PROJECT_STATUS.md`.
+
+## Acabamento premium do Assistente `/assistant` (CONCLUÍDO)
+
+**Acabamento premium do Assistente (/assistant): barra superior ocultável, composer compacto, renomear chat, avaliação por ícones, gradiente no chat, dropdown customizado de agentes e popover limpo de Conversas & Voz.**
+
+### 1. Barra superior ocultável
+
+- Botão compacto `▲` / `▼` no canto direito da barra (`data-topbar-toggle`) com
+  transição suave de opacidade, translate e altura (0,28 s).
+- Quando recolhida, resta apenas a aba flutuante `Mostrar controlos ▲` no topo,
+  que reabre a barra; `aria-expanded` e `title` acompanham o estado.
+
+### 2. Composer compacto
+
+- Caixa inferior com `padding: 10px 14px`, `textarea` de 1 linha
+  (`min-height: 38px`, `max-height: 120px`) e `resizeComposer()` alinhado com
+  estes limites.
+- Barra de ferramentas de ~32 px com `+`, microfone, especialista e `Enviar`
+  alinhados; o composer do hero mantém-se ligeiramente mais amplo.
+
+### 3. Renomear conversa
+
+- Título no cabeçalho com ícone `✎` e duplo clique; edição inline com `Enter`
+  para guardar, `Esc` para cancelar e `blur` para confirmar.
+- `renameConversation()` escreve o novo título em
+  `localStorage['criza.assistant.conversations']`, actualizando cabeçalho e
+  histórico. Cada item do histórico também tem `✎` inline.
+
+### 4. Avaliação por ícones
+
+- `Útil` / `Corrigir` substituídos por botões SVG de **Like** e **Dislike** com
+  tooltip; Like envia `rating: 1` e ilumina em verde/ciano, Dislike abre a caixa
+  de correcção (`rating: -1`).
+- Acções limpas de **Ouvir** (SVG) e **Copiar** (SVG com feedback "Copiado!").
+- A remoção de uma conversa cria nova sessão quando era a activa.
+
+### 5. Gradiente do chat
+
+- `.chat-messages` usa
+  `radial-gradient(circle at 50% 0%, rgba(20,184,166,0.08) 0%, rgba(11,19,30,0.96) 55%, #060b13 100%)`.
+
+### 6. Dropdown personalizado de agentes
+
+- `<select>` nativo mantido apenas como estado oculto; a UI é um popover escuro
+  (`#0b131e`, borda ciano) que abre para cima com pesquisa, scroll suave, ícone
+  SVG, nome e descrição curta de `Master Agent` + 12 especialistas.
+
+### 7. Popover `Conversas & Voz`
+
+- Secção de vozes em grelha com círculos espaçados, nome abaixo e destaque
+  ciano na voz activa.
+- Histórico vertical agrupado em `Hoje` / `Anteriores`, com abertura, renomear
+  (`✎`) e apagar (`🗑`) por item e scroll limitado.
+
+### Validação executada
+
+- `npm run build` em `frontend/`: **OK** (61 módulos transformados, build em
+  ~22 s; aviso de chunk >500 kB do Three.js, pré-existente).
+- Sidebar oficial (4 grupos / 9 itens) inalterada; WebSocket, anexos, voz e
+  escrita progressiva preservados.
+
+### Ficheiros alterados
+
+- Modificados: `frontend/src/pages/assistant/index.js`,
+  `frontend/src/pages/assistant/assistant.css` e `docs/PROJECT_STATUS.md`.
+
+## Composer flutuante e botão Parar no Assistente `/assistant` (CONCLUÍDO)
+
+**Composer flutuante compacto sobreposto ao chat e botão Cancelar/Parar resposta implementados no Assistente (/assistant).**
+
+### Composer flutuante
+
+- `.chat-messages-area` ocupa 100% da altura disponível com
+  `padding-bottom: 130px`, evitando que a última bolha fique escondida.
+- `.composer-wrapper` passou a painel flutuante centrado: `position: absolute`
+  na base do workspace, `bottom: 18px`, `left: 50%`,
+  `transform: translateX(-50%)`, `z-index: 20`, largura
+  `calc(100% - 3rem)` / `max-width: 740px`.
+- Visual glassmorphism: `rgba(13,23,36,0.85)`, `backdrop-filter: blur(16px)`,
+  borda `rgba(20,184,166,0.25)`, raio 18 px e sombra suave; o formulário
+  interno perdeu borda/fundo próprios.
+- Funciona em `Texto`, `Dividido` e `Voz`; no estado vazio o composer continua
+  centralizado no hero e o wrapper flutuante é ocultado.
+
+### Cancelar / Parar resposta
+
+- Estado de pedido com `AbortController`, flag `isCancelled` e um `stop`
+  devolvido pelo `typewriteText()` para interromper a digitação.
+- Ao enviar, `Enviar` transforma-se em `Parar` (`■`, âmbar suave, tooltip
+  `Cancelar resposta`); clicar durante `• • •` aborta WebSocket/HTTP, remove as
+  reticências e mostra `Resposta cancelada pelo utilizador.`
+- Clicar durante a escrita progressiva interrompe no ponto actual, mantém o
+  texto e acrescenta `[interrompido]`; o botão volta a `Enviar`.
+- `askMultiAgent`, `askMultiAgentRealtime` e `sendImageMessage` aceitam
+  `signal`; o fallback HTTP partilha o mesmo sinal de cancelamento.
+
+### Validação executada
+
+- `npm run build` em `frontend/`: **OK** (61 módulos transformados, build em
+  ~13 s; aviso de chunk >500 kB do Three.js, pré-existente).
+- Sidebar oficial (4 grupos / 9 itens) inalterada; WebSocket, voz, anexos e
+  typewriter preservados.
+
+### Ficheiros alterados
+
+- Modificados: `frontend/src/pages/assistant/index.js`,
+  `frontend/src/pages/assistant/assistant.css`,
+  `frontend/src/services/multiagentApi.js`,
+  `frontend/src/services/api/chatService.js` e `docs/PROJECT_STATUS.md`.
+
+## Revisão visual final do Assistente `/assistant` (CONCLUÍDA)
+
+**Revisão visual do Assistente (/assistant) 100% concluída (logo oficial CRIZA aplicado nas duas telas iniciais e proposta de valor ampliada).**
+
+- Tela de escolha: o emblema cerebral SVG foi substituído pelo logótipo oficial
+  `/criza-logo.png` (o mesmo da Sidebar), dentro de um círculo com brilho suave
+  em verde-água `#14b8a6`.
+- Zero-State Hero: o círculo genérico foi substituído pelo mesmo logótipo
+  oficial, com idêntica aura luminosa.
+- Subtítulo do hero actualizado para: `O seu copiloto inteligente para estudar
+  medicina, explorar o corpo humano em 3D, discutir casos clínicos e acelerar a
+  sua investigação.` (com largura máxima e entrelinha ajustadas).
+- `npm run build` em `frontend/`: **OK** (61 módulos transformados, build em
+  ~9 s; aviso de chunk >500 kB do Three.js, pré-existente).
+- Sidebar oficial (4 grupos / 9 itens) inalterada.
+
+### Ficheiros alterados
+
+- Modificados: `frontend/src/pages/assistant/index.js`,
+  `frontend/src/pages/assistant/assistant.css` e `docs/PROJECT_STATUS.md`.
+
+## Polimento profissional da página Agentes `/agents` (CONCLUÍDO)
+
+**Revisão visual e polimento profissional da página Agentes (/agents) concluídos.**
+
+### Hero uniformizado com o Início
+
+- Removido o eyebrow `CRIZA AI // CENTRO DE AGENTES`.
+- A silhueta holográfica foi substituída pelo logótipo oficial
+  `/criza-logo.png` (mesmo emblema da Sidebar e do Início), com aura suave em
+  `#14b8a6` e o lema `ESTUDE • APRENDA • EVOLUA COM CRIZA AI`.
+- Badge de estado em `font-body`: `● Sistema Online • 12 Especialistas Activos`
+  (variante offline preservada).
+
+### Textos sem "RAG"
+
+- Cartões: `X RAG • Y Feedback` → `X Docs • Y Avaliações`.
+- Inspector: `Blocos RAG` → `Documentos` e `Feedbacks` → `Avaliações`.
+
+### Inspector e estatísticas
+
+- Painel de inspeção começa recolhido; abre ao clicar no olho (`👁`) ou no
+  corpo de qualquer cartão, e o botão `☰ Inspetor` permanece disponível.
+- `A carregar estatísticas…` deixou de aparecer: o elemento começa oculto e só
+  é mostrado com o resultado real (sucesso ou falha).
+
+### Validação executada
+
+- `npm run build` em `frontend/`: **OK** (61 módulos transformados, build em
+  ~11 s; aviso de chunk >500 kB do Three.js, pré-existente).
+- Sidebar oficial (4 grupos / 9 itens) e funcionalidades de treino/abertura
+  inalteradas.
+
+### Ficheiros alterados
+
+- Modificados: `frontend/src/pages/agents/index.js`,
+  `frontend/src/pages/agents/agents.css` e `docs/PROJECT_STATUS.md`.
+
+## Tradução dos agentes para Português (CONCLUÍDO)
+
+**Tradução dos 12 agentes para Português e polimento visual da página Agentes (/agents) concluídos.**
+
+### Nomes visíveis padronizados
+
+- Catálogo único `agentSelectionStore.js`: `Tutor Médico`, `Investigação
+  Científica`, `Anatomia e Fisiologia`, `Competências Clínicas`, `Farmacologia`,
+  `Obstetrícia`, `Patologia`, `Raciocínio Clínico`, `Visualização 3D`,
+  `Visão e Gestos`, `Assistente de Voz`, `Memória e Automação`.
+- `Master Agent` passou a `Coordenador Clínico (Equipa Completa)` /
+  `Coordenador Clínico` nas interfaces (constantes
+  `MASTER_AGENT_LABEL` / `MASTER_AGENT_SHORT`).
+- Os IDs internos (`tutor`, `research`, `anatomy`, `clinical_skills`,
+  `pharmacology`, `obstetrics`, `pathology`, `clinical_reasoning`,
+  `visualization_3d`, `vision`, `voice`, `automation_memory`) não foram
+  alterados.
+- Propagação em `agents/`, `assistant/`, `dashboard/`, `library/`, `academy/`,
+  `clinical-cases/`, `research/`, `settings/` e `multiagentApi.js`.
+- Backend: `display_name` e prompts em `specialists.py`, `master.py`, fallback
+  legado (`nodes/`, `graphs/master_graph.py`), catálogo `/api/agents`,
+  `schemas/chat.py`, `ws_agents.py` e `master_router.py`.
+
+### Polimento de `/agents` (confirmado)
+
+- Hero sem eyebrow técnico, com logótipo oficial e aura `#14b8a6`.
+- Sem `RAG` / `Blocos RAG` / `Feedbacks` visíveis: `Docs`, `Documentos`,
+  `Avaliações`.
+- Inspector recolhido por omissão (abre por olho ou cartão) e etiqueta de
+  carregamento oculta.
+
+### Validação executada
+
+- `import app.main` em `backend/.venv`: **OK** (`IMPORT_OK`).
+- `npm run build` em `frontend/`: **OK** (61 módulos transformados, build em
+  ~5,6 s; aviso de chunk >500 kB do Three.js, pré-existente).
+- Sidebar oficial (4 grupos / 9 itens) inalterada.
+
+### Ficheiros alterados
+
+- Modificados: catálogo de agentes, páginas `agents/`, `assistant/`,
+  `dashboard/`, `library/`, `academy/`, `clinical-cases/`, `research/`,
+  `settings/`, `services/multiagentApi.js`; backend `agents/specialists.py`,
+  `agents/master.py`, `agents/base.py`, `agents/state.py`, `agents/graph.py`,
+  `agents/nodes/*`, `agents/graphs/master_graph.py`, `api/multiagent.py`,
+  `api/v1/agents.py`, `api/ws_agents.py`, `schemas/chat.py`,
+  `services/master_router.py`, `services/video_generator.py`,
+  `core/model_gateway.py` e `docs/PROJECT_STATUS.md`.
+
+## Modal de treino, inspector e nomes PT em `/agents` (CONCLUÍDO)
+
+**Modal de treinamento modernizado com dropzone, Painel de Inspeção oculto inicialmente e 12 agentes em Português concluídos em /agents.**
+
+### Inspector
+
+- `selectedAgentId = null` na inicialização; o painel começa com `hidden` e a
+  classe `is-inspector-closed` activa.
+- `renderInspector()` sai imediatamente sem selecção; o botão `☰ Inspetor` foi
+  removido — a abertura só acontece pelo ícone `👁` (ou pelo corpo do cartão) e
+  o `×` volta a definir `selectedAgentId = null`.
+- O handoff `pendingTrainingAgent` abre apenas o modal, sem revelar o inspector.
+
+### Modal de treinamento
+
+- Dialog glassmorphism `#0b1623` com `backdrop-filter: blur(18px)`, borda ciano
+  `rgba(20,184,166,0.3)`, sombra profunda, ícone de livro e tipografia sans-serif.
+- Aba PDF: `<input type="file">` oculto, dropzone tracejada com ícone SVG e
+  textos `Clique para seleccionar ou arraste o PDF médico aqui` /
+  `PDF • ficheiros até 40 MB`, com `dragenter`/`dragover`/`dragleave`/`drop`
+  reais e cartão de pré-visualização (nome + tamanho em MB).
+- Aba Texto: inputs com raio 10 px, fundo `#071019`, foco com brilho ciano e
+  dica discreta de boas práticas clínicas.
+- Barra de progresso integrada (0–100%) com track de 10 px e brilho ciano.
+
+### Nomes e estatísticas
+
+- Cartões 01–12 usam os nomes PT do catálogo único (`Tutor Médico`,
+  `Investigação Científica`, `Anatomia e Fisiologia`, `Competências Clínicas`,
+  etc.).
+- A linha abaixo da pesquisa mostra apenas
+  `Base Global: X documentos • Y avaliações` — sem `Armazenamento local (JSON)`.
+
+### Validação executada
+
+- `npm run build` em `frontend/`: **OK** (61 módulos transformados, build em
+  ~4,1 s; aviso de chunk >500 kB do Three.js, pré-existente).
+- Sidebar oficial (4 grupos / 9 itens) e funcionalidades de treino preservadas.
+
+### Ficheiros alterados
+
+- Modificados: `frontend/src/pages/agents/index.js`,
+  `frontend/src/pages/agents/agents.css` e `docs/PROJECT_STATUS.md`.
+
+## Redesign visual de Casos Clínicos `/clinical-cases` (CONCLUÍDO)
+
+**Redesign visual de Casos Clínicos (/clinical-cases) fiel ao mockup (grelha 2 colunas com ilustrações médicas e barra de progresso) CONCLUÍDO.**
+
+### Cabeçalho e barra unificada
+
+- Sem eyebrow `//`: ícone de estetoscópio ciano, título `Casos Clínicos` e
+  subtítulo `Simule, raciocine e desenvolva suas habilidades médicas`.
+- Barra única com pesquisa em tempo real (`Pesquisar por caso, especialidade ou
+  sintoma...`), pílulas com ícones SVG (`Todas`, `Cardiologia`, `Pneumologia`,
+  `Neurologia`, `Gastroenterologia`, `Obstetrícia`, `Farmacologia`), selector
+  compacto de nível e botão `✦ Gerar Novo Caso com IA` sempre activo (timeout
+  curto de 12 s e fallback local rápido).
+
+### Grelha e cartões
+
+- Grelha de 2 colunas (1 coluna abaixo de 960 px) com título
+  `Cenários Clínicos Disponíveis (X)` e onda ECG SVG.
+- Cada cartão traz ilustração SVG colorida de 96 × 96 px por especialidade
+  (coração, pulmões, cérebro, trato digestivo, silhueta materna, cápsulas),
+  badges de especialidade e dificuldade, resumo curto, `~15 min • Caso completo`
+  e botão `▶ Iniciar Caso →` (ou `✓ Concluído • X%`).
+- Casos curados cobrem as 6 especialidades; adicionados casos de
+  Gastroenterologia (úlcera com hematémese) e Farmacologia (interação com
+  varfarina).
+
+### Progresso e simulação
+
+- Faixa glassmorphism `Seu Progresso` com troféu dourado, contagem real de
+  `criza_solved_cases`, barra percentual e badge
+  `Desafie-se! Torne-se um especialista em medicina`.
+- Vista interactiva de simulação preservada (investigação, perguntas ao
+  paciente e relatório multiagente); fontes monoespaçadas removidas.
+
+### Validação executada
+
+- `npm run build` em `frontend/`: **OK** (61 módulos transformados, build em
+  ~4,8 s; aviso de chunk >500 kB do Three.js, pré-existente).
+- Sidebar oficial (4 grupos / 9 itens) inalterada.
+
+### Ficheiros alterados
+
+- Modificados: `frontend/src/pages/clinical-cases/index.js`,
+  `frontend/src/pages/clinical-cases/clinical.css` e `docs/PROJECT_STATUS.md`.
+
+## Estilização premium da simulação clínica (CONCLUÍDA)
+
+**Estilização premium da Vista Interna de Simulação Clínica (/clinical-cases) concluída.**
+
+- Cabeçalho glassmorphism com `← Voltar aos Casos`, avatar circular do
+  paciente, título em destaque, pílulas de especialidade/nível/idade e badge
+  pulsante `● Simulação em Curso`.
+- Sinais vitais em mini-cartões com ícone SVG, valor grande, unidade discreta,
+  brilho coral nos parâmetros alterados e ciano nos normais.
+- Botões de investigação com ícones SVG, barra de anamnese alinhada e registo
+  apresentado como ficha clínica com separadores e animação de revelação.
+- Painel de raciocínio com passos `01/02/03`, fundo `#071019`, foco ciano e
+  botão `Submeter Caso para Avaliação`.
+- Relatório com `Pontos Fortes`, `Pontos de Atenção`, `Conduta Recomendada` e
+  botão `Concluir e Voltar aos Casos`; jargão técnico removido dos estados.
+- `npm run build` em `frontend/`: **OK** (61 módulos transformados, build em
+  ~5,1 s; aviso de chunk >500 kB do Three.js, pré-existente).
+- Sidebar oficial e lista principal de casos inalteradas.
+
+### Ficheiros alterados
+
+- Modificados: `frontend/src/pages/clinical-cases/index.js`,
+  `frontend/src/pages/clinical-cases/clinical.css` e `docs/PROJECT_STATUS.md`.
+
+## Academia Médica premium (CONCLUÍDA)
+
+**Redesign visual premium e funcionalidade completa da Academia Médica (/academy) concluídos.**
+
+- Cabeçalho sem `//`, com ícone académico ciano, subtítulo mantido, 3
+  mini-cartões de métricas com ícones SVG e botão `✦ Gerar Plano de Estudo`
+  (modal glassmorphism com fallback local em 12 s).
+- Todas as fontes monoespaçadas removidas de contadores, badges e etiquetas.
+- Trilhas em grelha glassmorphism com ilustração SVG por especialidade, pílula
+  de nível, contador `X de Y módulos`, barra ciano e `Estudar Módulos →`, que
+  abre um modal limpo com a lista de aulas; `✓ Marcar Aula como Concluída`
+  actualiza barra e KPIs em tempo real, com atalho para o Assistente.
+- Quiz com barra moderna e `Gerar Novo Quiz` (fallback local rotativo e
+  imediato), alternativas com hover ciano, resposta certa em verde-água,
+  errada em coral, explicação clínica e média actualizada ao responder.
+- Flashcards com rotação 3D (`perspective: 1000px`), frente escura e verso
+  ciano-esmeralda, contador `Cartão X de Y`, navegação `← Anterior`,
+  `Virar Cartão`, `Próximo →` e botões `Preciso Rever` / `Dominei`.
+- `npm run build` em `frontend/`: **OK** (61 módulos transformados, build em
+  ~8 s; aviso de chunk >500 kB do Three.js, pré-existente).
+- Sidebar oficial e persistência `criza_academy_progress` inalteradas.
+
+### Ficheiros alterados
+
+- Modificados: `frontend/src/pages/academy/index.js`,
+  `frontend/src/pages/academy/academy.css` e `docs/PROJECT_STATUS.md`.
+
+## Banner Hero e ilustrações 3D na Academia (CONCLUÍDO)
+
+**Banner Hero institucional e ilustrações volumétricas estilo 3D aplicados na Academia Médica (/academy).**
+
+- Banner no padrão Início/Agentes: fundo `#0b1623` com borda ciano, onda ECG
+  decorativa, pílula `● Centro de Ensino Médico • Guiado pelo Tutor Médico`,
+  título, subtítulo `Trilhas estruturadas, revisão activa e avaliações clínicas
+  personalizadas.`, 3 KPIs e botão `✦ Gerar Plano de Estudo`.
+- À direita, logótipo oficial `/criza-logo.png` em destaque com aura radial
+  ciano `#14b8a6` e lema `ESTUDE • APRENDA • EVOLUA COM CRIZA`.
+- Os 6 cartões de trilhas passaram a faixa visual panorâmica de 120 px com
+  arte SVG volumétrica (`radialGradient`, `linearGradient`, reflexos, sombras e
+  partículas): coração rubi/ciano, cápsulas esmeralda/dourado, estetoscópio e
+  monitor ciano, célula violeta/coral, emblema materno rosa-âmbar e cérebro
+  ciano/azul.
+- Lógica de estudo, quiz, flashcards e `criza_academy_progress` inalteradas;
+  Sidebar oficial intacta.
+- `npm run build` em `frontend/`: **OK** (61 módulos transformados, build em
+  ~9,8 s; aviso de chunk >500 kB do Three.js, pré-existente).
+
+### Ficheiros alterados
+
+- Modificados: `frontend/src/pages/academy/index.js`,
+  `frontend/src/pages/academy/academy.css` e `docs/PROJECT_STATUS.md`.
+
+## Biblioteca Médica premium (CONCLUÍDA)
+
+**Redesign visual premium e funcional da Biblioteca Médica (/library) concluídos (filtros, estados ilustrados 3D e modal dropzone moderno).**
+
+- Cabeçalho sem eyebrow `//` e sem monoespaçadas; pesquisa em tempo real com
+  `Enter` para revisão bibliográfica na Investigação Científica.
+- Faixa de 9 pílulas (`Todos`, `Base Global`, `Tutor Médico`, `Investigação
+  Científica`, `Anatomia`, `Farmacologia`, `Patologia`, `Obstetrícia`,
+  `Clínica`) com contagem dinâmica por especialidade.
+- Estados vazios ilustrados com arte SVG volumétrica/glassmorphism: pilha de
+  livros 3D com `+ Adicionar Primeiro Documento` à esquerda e painel guia com
+  `Revisão Bibliográfica →` à direita (3 passos de estudo).
+- Modal `Base de Conhecimento` (sem `RAG`) com dropzone tracejada, arrastar e
+  soltar PDF, pré-visualização nome/tamanho e barra de progresso animada;
+  dropdown com `Base Global` + 12 agentes em Português.
+- Leitor mantém `Visualização`, `Resumo IA`, `Perguntas sobre este Doc.`,
+  `Resumir`, `Fazer Perguntas` e `Remover`.
+- `npm run build` em `frontend/`: **OK** (61 módulos transformados, build em
+  ~10 s; aviso de chunk >500 kB do Three.js, pré-existente).
+- Sidebar oficial e endpoints `/api/training/*` inalterados.
+
+### Ficheiros alterados
+
+- Modificados: `frontend/src/pages/library/index.js`,
+  `frontend/src/pages/library/library.css` e `docs/PROJECT_STATUS.md`.
+
+## Banner Hero institucional na Biblioteca (CONCLUÍDO)
+
+**Biblioteca Médica (/library) redesenhada com Banner Hero institucional, filtros, estados ilustrados 3D e modal dropzone moderno.**
+
+- Cabeçalho substituído por Banner Hero no padrão Início/Agentes/Academia:
+  fundo glassmorphism `#0b1623`, borda ciano, brilho radial `#14b8a6` e ECG
+  decorativa; pílula `● Repositório Científico • Base de Conhecimento Médica`,
+  título, subtítulo atualizado, pesquisa ampla e botão
+  `+ Adicionar Documento / PDF`.
+- À direita, logótipo oficial `/criza-logo.png` em destaque com aura ciano e
+  lema `ESTUDE • APRENDA • EVOLUA COM CRIZA`.
+- Mantidos os 9 filtros com contagem, estados vazios volumétricos 3D, modal
+  `Base de Conhecimento` com dropzone, progresso e 12 agentes em Português.
+- Zero `RAG`, zero `//` e zero fontes monoespaçadas na página.
+- `npm run build` em `frontend/`: **OK** (61 módulos transformados, build em
+  ~8,2 s; aviso de chunk >500 kB do Three.js, pré-existente).
+- Sidebar oficial e endpoints `/api/training/*` inalterados.
+
+### Ficheiros alterados
+
+- Modificados: `frontend/src/pages/library/index.js`,
+  `frontend/src/pages/library/library.css` e `docs/PROJECT_STATUS.md`.
+
+## Redesign motivador de Meu Progresso (CONCLUÍDO)
+
+**Redesign motivador e completo da página Meu Progresso (/progress) com Banner Hero, XP académico, domínio por especialidade e conquistas 3D.**
+
+- Banner Hero institucional com logótipo CRIZA luminoso, ECG, pílula de nível,
+  barra de XP calculada de aulas, flashcards, quizzes, casos, documentos e
+  conversas, e botão `✦ Gerar Plano de Melhoria` com resumo personalizado.
+- 4 cartões de métricas com arte SVG volumétrica (casos, aulas, quizzes e base
+  de estudo), alimentados por `criza_solved_cases`, `criza_academy_progress`,
+  histórico de conversas e documentos indexados.
+- Mapa de domínio sempre visível com as 6 especialidades e `Praticar →`.
+- 6 conquistas com medalhas volumétricas ciano/dourado e registo recente de
+  actividade (ou 3 passos sugeridos quando vazio).
+- Zero `//`, fontes monoespaçadas ou menções a `RAG`; Sidebar oficial intacta.
+- `npm run build` em `frontend/`: **OK** (61 módulos transformados, build em
+  ~19 s; aviso de chunk >500 kB do Three.js, pré-existente).
+
+### Ficheiros alterados
+
+- Modificados: `frontend/src/pages/progress/index.js`,
+  `frontend/src/pages/progress/progress.css` e `docs/PROJECT_STATUS.md`.
+
+## Avatar global, página /profile e redesign Web de /settings (CONCLUÍDOS)
+
+**Avatar global de perfil no topo, página /profile (personalização e contas multi-utilizador) e redesign Web de /settings CONCLUÍDOS.**
+
+- Novo componente global `UserMenu` no canto superior direito com avatar ciano
+  e iniciais, nome curto, indicador online e dropdown com
+  `Meu Perfil & Personalização`, `Criar Conta / Trocar Utilizador`,
+  `Definições do Sistema` e `Terminar Sessão`; sincroniza com
+  `criza:user-changed`.
+- Nova rota `/profile` com Banner Hero institucional e duas colunas: editar
+  nome/email/perfil académico/especialidade/instituição (`criza_profile`),
+  contas multi-utilizador com registo/login via `authService.js` e troca
+  rápida, agente padrão e preferências de voz (idioma, velocidade 0,75x–1,5x
+  e leitura automática).
+- `voiceStore`/`voiceEngine` passaram a suportar `speechRate`.
+- `/settings` passou a Banner Hero institucional sem `//`, com cartões de
+  Motores de IA & Conectividade (API_BASE_URL, provedor, base de dados,
+  `Testar Conexão`), Áudio/Voz com dropzone estilizada e
+  Dados & Privacidade (exportar JSON e limpar cache).
+- `npm run build` em `frontend/`: **OK** (65 módulos transformados, build em
+  ~11 s; aviso de chunk >500 kB do Three.js, pré-existente).
+- Sidebar oficial (4 grupos / 9 itens) inalterada.
+
+### Ficheiros alterados
+
+- Novos: `frontend/src/components/user-menu/UserMenu.js`,
+  `frontend/src/components/user-menu/user-menu.css`,
+  `frontend/src/pages/profile/index.js`, `frontend/src/pages/profile/profile.css`.
+- Modificados: `frontend/src/layouts/MainLayout/index.js`,
+  `frontend/src/router/routes.js`, `frontend/src/stores/voice/voiceStore.js`,
+  `frontend/src/services/voice/voiceEngine.js`,
+  `frontend/src/pages/settings/index.js`,
+  `frontend/src/pages/settings/settings.css` e `docs/PROJECT_STATUS.md`.
+
+## Onboarding Inteligente — Parte 1 (CONCLUÍDO)
+
+**Onboarding Inteligente Parte 1 (Persistência progressiva + Telas 01 a 05) CONCLUÍDO. Próxima etapa: Parte 2 — Telas 06 a 10 + Síntese do Perfil Inteligente e Ligação com os 12 Agentes.**
+
+- `authService.js` passou a gerir `onboarding` (`completed`, `currentStep`,
+  `data` com 8 secções e `structuredProfile`) em `criza_current_user` e por
+  `user_id`, com `registerAccount`, `getOnboarding`, `saveOnboarding` e
+  sincronização via `PUT /api/auth/profile/{user_id}`.
+- Novo registo (`registerAccount`) redireciona automaticamente para
+  `/onboarding`; `/profile` inclui `Actualizar Questionário de Perfil →`.
+- Nova rota `/onboarding` com layout imersivo (sem Sidebar), logótipo CRIZA,
+  `Etapa X de 10`, barra percentual ciano e `Guardar e sair`.
+- Telas 01–05 implementadas: privacidade/consentimento, identificação pessoal,
+  formação académica adaptativa, percurso com disciplinas dinâmicas por curso e
+  competências com cartões seleccionáveis; `Anterior` / `Continuar →` guardam
+  automaticamente o progresso.
+- `npm run build` em `frontend/`: **OK** (67 módulos transformados, build em
+  ~4,3 s; aviso de chunk >500 kB do Three.js, pré-existente).
+- 9 páginas oficiais, Sidebar e tema `#070d16` / `#0b131e` / `#14b8a6`
+  preservados.
+
+### Ficheiros alterados
+
+- Novos: `frontend/src/pages/onboarding/index.js` e
+  `frontend/src/pages/onboarding/onboarding.css`.
+- Modificados: `frontend/src/services/api/authService.js`,
+  `frontend/src/pages/auth/index.js`, `frontend/src/pages/profile/index.js`,
+  `frontend/src/router/routes.js`, `frontend/src/router/router.js` e
+  `docs/PROJECT_STATUS.md`.
+
+## Onboarding Inteligente Completo (CONCLUÍDO)
+
+**Onboarding Inteligente Completo (Telas 01 a 10, Síntese de Perfil Estruturado e Personalização Real dos 12 Agentes) CONCLUÍDO.**
+
+- Telas 06–09: estilo de aprendizagem com cartões visuais, objectivos com
+  prioridade, preferências de interacção e grelha de interesses científicos.
+- Tela 10: revisão de todas as respostas com botões `Editar` por bloco e
+  `Concluir e Construir Meu Perfil`, que gera `structuredProfile` com
+  `Contexto Académico`, `Contexto de Aprendizagem` e `Contexto de Interacção`,
+  marca `completed`, sincroniza voz/nome/idioma, grava no backend e abre o
+  Início.
+- `/profile` mostra o Perfil Inteligente construído com `Rever / Editar
+  Questionário`.
+- `multiagentApi.js` inclui automaticamente `student_profile` no `context` de
+  `/api/agents/ask` e `/ws/agents/{session_id}`.
+- Backend: `base.py` e `master.py` injectam instruções de personalização
+  estritamente com os dados fornecidos, adaptando profundidade, exemplos, tom e
+  foco disciplinar dos 12 agentes.
+- Validação: `import app.main` no `backend/.venv` **OK**; `npm run build`
+  **OK** (67 módulos, build em ~8,4 s; aviso pré-existente do Three.js).
+- Sidebar oficial e Telas 01–05 preservadas.
+
+### Ficheiros alterados
+
+- Modificados: `frontend/src/pages/onboarding/index.js`,
+  `frontend/src/pages/onboarding/onboarding.css`,
+  `frontend/src/pages/profile/index.js`, `frontend/src/pages/profile/profile.css`,
+  `frontend/src/services/multiagentApi.js`, `backend/app/agents/base.py`,
+  `backend/app/agents/master.py` e `docs/PROJECT_STATUS.md`.
+
+## Upgrade visual da Sidebar, avatar humano e perfil compacto (CONCLUÍDO)
+
+**Sidebar com ícones ampliados e estilizados, avatar circular humano no topo e redesign compacto de /profile com acesso directo ao Onboarding concluídos.**
+
+- Sidebar mantém 4 grupos / 9 itens e paleta `#070d16` / `#0b131e` /
+  `#14b8a6`; ícones SVG a 20 px com `stroke-width: 2`, brilho suave, itens com
+  `padding: 10px 14px`, `gap: 12px`, raio 12 px e destaque activo em gradiente
+  ciano translúcido.
+- Botão superior direito passou a avatar circular de 42 px com borda ciano,
+  foto carregada (`user.avatarUrl`) ou silhueta humana limpa — sem pílula
+  técnica nem texto no botão; dropdown com nome/curso, `Meu Perfil`,
+  `Personalizar Estudo (Onboarding)`, `Criar Conta / Entrar` e `Definições`.
+- `/profile` compacto em 2 colunas: cartão de identidade com foto de 72 px e
+  edição em modal, contas em chips horizontais, cartão do Perfil Inteligente
+  com acesso directo às 10 etapas (progresso quando incompleto) e preferências
+  com slider de velocidade e switch de leitura automática.
+- Sem rótulos monoespaçados ou `Modo demonstração`; todo o código das 10 etapas
+  e as funções de `authService.js` preservados.
+- `npm run build` em `frontend/`: **OK** (67 módulos, build em ~4,1 s; aviso
+  pré-existente do Three.js).
+
+### Ficheiros alterados
+
+- Modificados: `frontend/src/styles/components.css`,
+  `frontend/src/components/user-menu/UserMenu.js`,
+  `frontend/src/components/user-menu/user-menu.css`,
+  `frontend/src/pages/profile/index.js`,
+  `frontend/src/pages/profile/profile.css` e `docs/PROJECT_STATUS.md`.
+
+## Fluxo de entrada simulada e onboarding visual (CONCLUÍDO)
+
+**Fluxo completo de entrada simulada (/auth com Login e Google -> /onboarding visual 10 etapas com Stepper -> Plataforma) CONCLUÍDO.**
+
+- `authService.js` passou a operar 100% em `localStorage` (`criza_users_db` e
+  `criza_current_user`): `registerAccount`, `loginAccount`,
+  `loginWithGoogleSimulated`, `updateUserProfile`, `getCurrentUser` (sem
+  convidado automático) e `syncOnboarding` sem depender do FastAPI.
+- Router com guarda: sem sessão qualquer rota abre `/auth` (sem Sidebar); com
+  sessão e onboarding incompleto abre `/onboarding` (sem Sidebar); logout limpa
+  a sessão e regressa a `/auth`.
+- `/auth` redesenhado com logótipo CRIZA, abas `Entrar` / `Criar Conta`, botão
+  `Continuar com Google` com modal de contas simuladas e formulário local.
+- `/onboarding` com Stepper horizontal 1–10, `Cancelar / Sair`, layout 2
+  colunas (ilustração volumétrica + formulário), foto na etapa 2, chips
+  adicionáveis, preferências das etapas 6–9, resumo em 3 cartões com termos na
+  etapa 10 e tela final `Perfil Construído com Sucesso!` com
+  `Acessar a Plataforma →`.
+- `npm run build` em `frontend/`: **OK** (68 módulos, build em ~4,4 s; aviso
+  pré-existente do Three.js).
+- 9 páginas oficiais, Sidebar estilizada e avatar circular humano preservados.
+
+### Ficheiros alterados
+
+- Modificados: `frontend/src/services/api/authService.js`,
+  `frontend/src/router/router.js`, `frontend/src/pages/auth/index.js`,
+  `frontend/src/pages/auth/auth.css`, `frontend/src/pages/onboarding/index.js`,
+  `frontend/src/pages/onboarding/onboarding.css`,
+  `frontend/src/pages/assistant/index.js`, `frontend/src/pages/profile/index.js`
+  e `docs/PROJECT_STATUS.md`.
+
+## Perfil no rodapé da Sidebar e página Sobre o CRIZA (CONCLUÍDO)
+
+**Cartão de perfil estilo Claude ancorado no rodapé da Sidebar e página institucional Sobre o CRIZA (/about) CONCLUÍDOS.**
+
+- Removido o avatar flutuante do canto superior direito; a Sidebar passou a
+  ancorar um cartão de conta com avatar humano de 36 px, nome com ellipsis e
+  perfil académico, abrindo menu para cima com `Meu Perfil`,
+  `Rever Perfil de Estudo`, `Trocar Conta / Criar Nova` e `Terminar Sessão`,
+  sincronizado com `criza:user-changed`.
+- Grupo `Sistema` inclui `Sobre o CRIZA` (`/about`) com ícone informativo de
+  20 px, abaixo de `Definições`.
+- Nova página `/about` com Banner Hero institucional e logótipo CRIZA, cartão
+  de Missão & Propósito, 4 pilares com ilustrações volumétricas 3D e cartão de
+  Ética, Privacidade & Responsabilidade Clínica.
+- Paleta `#070d16` / `#0b131e` / `#14b8a6` e fluxo `/auth` → `/onboarding` →
+  plataforma preservados.
+- `npm run build` em `frontend/`: **OK** (68 módulos, build em ~8,5 s; aviso
+  pré-existente do Three.js).
+
+### Ficheiros alterados
+
+- Novos: `frontend/src/pages/about/index.js` e `frontend/src/pages/about/about.css`.
+- Modificados: `frontend/src/components/navigation/Navigation.js`,
+  `frontend/src/layouts/MainLayout/index.js`, `frontend/src/styles/components.css`,
+  `frontend/src/router/routes.js` e `docs/PROJECT_STATUS.md`.
+
+## Tipografia global e acabamento profissional do onboarding (CONCLUÍDO)
+
+**Tipografia global Plus Jakarta Sans aplicada em toda a plataforma e Onboarding (/onboarding) redesenhado com acabamento profissional (sem prompt nativo e tela final centralizada).**
+
+- `Plus Jakarta Sans` (400/500/600/700) importada via Google Fonts e definida
+  como `--font-body` / `--font-heading` para `body`, botões, inputs, selects e
+  textareas; Sidebar com peso 500 nos links, 600 no activo e tracking equilibrado.
+- Stepper horizontal com etapas concluídas marcadas com `✓` e etapa actual em
+  `#14b8a6`; acção discreta `Sair`.
+- Esfera numerada substituída por painel editorial glassmorphism com tag
+  `Etapa X de 10`, título, impacto no estudo e 2 pontos de destaque.
+- Botões `+ Adicionar` das etapas 4 e 5 abrem campo inline com `Adicionar` /
+  `Enter` — `window.prompt()` removido.
+- Campos com 44 px de altura, raio 10 px, fundo `#070f19`, borda
+  `rgba(255,255,255,0.12)` e foco ciano; ecrã final de sucesso centralizado com
+  resumo rápido e `Acessar a Plataforma →`.
+- `npm run build` em `frontend/`: **OK** (68 módulos, build em ~6,7 s; aviso
+  pré-existente do Three.js).
+- Lógica das 10 etapas, persistência progressiva, Sidebar e páginas existentes
+  preservadas.
+
+### Ficheiros alterados
+
+- Modificados: `frontend/index.html`, `frontend/src/styles/tokens.css`,
+  `frontend/src/styles/typography.css`, `frontend/src/styles/components.css`,
+  `frontend/src/pages/onboarding/index.js`,
+  `frontend/src/pages/onboarding/onboarding.css` e `docs/PROJECT_STATUS.md`.
+
+## Upgrade visual interactivo do onboarding (CONCLUÍDO)
+
+**Upgrade visual interactivo e dinâmico do Onboarding (/onboarding) concluído.**
+
+- Painel esquerdo alinhado à esquerda com ícone volumétrico exclusivo por
+  etapa, badge, título, impacto no estudo e mini-cartão glassmorphism
+  `Pré-visualização do Seu Perfil` actualizado ao vivo (nome/foto, curso/ano,
+  nível, estilo e tom); rodapé corrigido para `CRIZA • Perfil Inteligente`.
+- Etapas 5, 6 e 8 com cartões ricos (ícone SVG, título, descrição, glow ciano,
+  `translateY(-2px)` e check de activação).
+- Etapa 7 com grelha única de cartões de objectivos e botão `★ Prioritário`
+  no próprio cartão (sem listas duplicadas).
+- Etapa 9 com ícones SVG médicos uniformes em cartões interactivos; ecrã final
+  centralizado com `min-height: calc(100vh - 80px)`, logótipo, 3 blocos do
+  Perfil Inteligente e `Acessar a Plataforma →`.
+- `npm run build` em `frontend/`: **OK** (68 módulos, build em ~18,6 s; aviso
+  pré-existente do Three.js).
+- Lógica das 10 etapas, persistência progressiva, substituição do nome e
+  Sidebar oficial preservadas.
+
+### Ficheiros alterados
+
+- Modificados: `frontend/src/pages/onboarding/index.js`,
+  `frontend/src/pages/onboarding/onboarding.css` e `docs/PROJECT_STATUS.md`.
+
+## Correções anatómicas no Laboratório 3D (CONCLUÍDO)
+
+**Laboratório 3D (/laboratory) corrigido: material muscular realista sem camada branca, órgãos viscerais internos alinhados e Inspetor direito despoluído.**
+
+- `9. Regiões do Corpo` inicia desactivada e é removida ao activar
+  `4. Muscular` (inclusive em `Montar tudo`); músculos usam
+  `MeshStandardMaterial` vermelho `#b8322a` (`roughness 0.55`, `metalness
+  0.05`) e tendões/fáscia marfim `#e6d8c3`.
+- `updateMatrixWorld(true)` executado após carregar os GLB completos e de
+  fallback, preservando transformações de grupos pais.
+- Malhas viscosas externas (pénis, escroto, testículos, vulva, clitóris,
+  lábios, períneo, pudendo) ficam ocultas por omissão, inclusive em modo
+  isolado; apenas vísceras internas são exibidas.
+- Inspetor direito reduzido a nome + `● Ativo`, descrição breve, 3 controlos
+  rápidos e botões de Análise Clínica (`Explicar Estrutura`, `Função
+  Principal`, `Quiz Prático 3D`); removidos `AssistenteIA`, metadados técnicos
+  e subestruturas duplicadas.
+- `npm run build` em `frontend/`: **OK** (68 módulos, build em ~4,7 s; aviso
+  pré-existente do Three.js).
+- Sidebar, montagem progressiva a partir do esqueleto e modo voz preservados.
+
+### Ficheiros alterados
+
+- Modificados: `frontend/src/pages/laboratory/index.js` e
+  `docs/PROJECT_STATUS.md`.

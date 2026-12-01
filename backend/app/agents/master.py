@@ -1,4 +1,4 @@
-"""Nós do Master Agent: planeamento e síntese coordenada."""
+"""Nós do Coordenador Clínico: planeamento e síntese coordenada."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field, ValidationError, field_validator
 
+from app.agents.base import student_profile_guidance
 from app.agents.state import MultiAgentState, SubTask
 from app.agents.specialists import ACTIVE_AGENT_NAMES, SPECIALIST_REGISTRY
 from app.core.llm import get_llm
@@ -17,7 +18,7 @@ from app.services.memory_service import memory_service
 AGENT_IDS = ", ".join(ACTIVE_AGENT_NAMES)
 
 MASTER_PLANNER_PROMPT = (
-    "És o Master Agent do CRIZA, orquestrador de um sistema multiagente médico multimodal.\n"
+    "És o Coordenador Clínico do CRIZA, orquestrador de um sistema multiagente médico multimodal.\n"
     "Analisa a pergunta do utilizador e devolve APENAS um objecto JSON válido, sem texto adicional.\n"
     "Formato obrigatório:\n"
     '{"intent_summary": "resumo curto", "subtasks": [{"agent": "<id>", "instruction": "tarefa concreta"}]}\n'
@@ -207,17 +208,24 @@ async def master_plan_node(state: MultiAgentState) -> dict[str, Any]:
         f"- {agent.name} ({agent.display_name}): {agent.specialty_summary()}"
         for agent in SPECIALIST_REGISTRY.values()
     )
+    profile_guidance = student_profile_guidance(effective_context)
     prompt = (
         MASTER_PLANNER_PROMPT.replace("{catalog}", catalog)
         .replace("{query}", query)
-        .replace("{context}", str(effective_context))
+        .replace(
+            "{context}",
+            f"{effective_context}\n{profile_guidance}" if profile_guidance else str(effective_context),
+        )
     )
 
     plan = _fallback_plan(state)
     plan_error: str | None = None
     try:
         llm = get_llm(temperature=0.1, json_mode=True)
-        response = await llm.ainvoke([("system", "Responde apenas com JSON válido."), ("human", prompt)])
+        planner_system = "Responde apenas com JSON válido."
+        if profile_guidance:
+            planner_system += f"\n{profile_guidance}"
+        response = await llm.ainvoke([("system", planner_system), ("human", prompt)])
         content = getattr(response, "content", "")
         data = _extract_json(content if isinstance(content, str) else str(content))
         if data:
@@ -280,25 +288,27 @@ async def master_synthesize_node(state: MultiAgentState) -> dict[str, Any]:
         for key, value in outputs.items()
         if isinstance(value, dict)
     )
+    synth_guidance = student_profile_guidance(context)
     prompt = (
-        "És o Master Agent do CRIZA. Recebes pareceres de especialistas e produces UMA resposta "
+        "És o Coordenador Clínico do CRIZA. Recebes pareceres de especialistas e produces UMA resposta "
         "final unificada, fluida e coerente, em Português de Portugal, formatada em Markdown. "
         "Elimina repetições, reconcilia eventuais divergências com rigor clínico e não inventa informação. "
         "Inclui uma nota breve de que o conteúdo é educativo e não substitui diagnóstico clínico.\n\n"
         f"Pergunta do utilizador: {query}\n"
         f"Contexto: {context}\n\n"
         f"Pareceres recebidos:\n{dossiers}"
+        + (f"\n\n{synth_guidance}" if synth_guidance else "")
     )
 
     synth_error: str | None = None
     try:
         llm = get_llm(temperature=0.3)
+        synth_system = "És um coordenador clínico. Sintetiza em Markdown, em Português, com rigor e clareza."
+        if synth_guidance:
+            synth_system += f"\n{synth_guidance}"
         response = await llm.ainvoke(
             [
-                (
-                    "system",
-                    "És um coordenador clínico. Sintetiza em Markdown, em Português, com rigor e clareza.",
-                ),
+                ("system", synth_system),
                 ("human", prompt),
             ]
         )

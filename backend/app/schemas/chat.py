@@ -12,9 +12,9 @@ class ChatMessageMetadata(BaseModel):
     sources: list[str] = Field(default_factory=list)
     limitations: str = "O CRIZA apoia estudo e investigação e não substitui diagnóstico clínico real."
     disclaimer: str = "O CRIZA apoia estudo e investigação e não substitui diagnóstico clínico real."
-    routed_agent: str = "Master Agent"
+    routed_agent: str = "Coordenador Clínico"
     agent_id: str = "master-agent"
-    agent_name: str = "Master Agent"
+    agent_name: str = "Coordenador Clínico"
     provider: str = "fallback-python"
 
 

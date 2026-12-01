@@ -67,10 +67,10 @@ def _focus_action(state: MultiAgentState) -> dict[str, Any] | None:
 
 class MedicalTutorAgent(BaseSpecialistAgent):
     name = "tutor"
-    display_name = "Medical Tutor"
+    display_name = "Tutor Médico"
     specialty = "Ensino médico"
     system_prompt = (
-        "És o Medical Tutor do CRIZA, docente de Medicina. Explica conceitos clínicos e "
+        "És o Tutor Médico do CRIZA, docente de Medicina. Explica conceitos clínicos e "
         "fisiológicos de forma natural, didática e próxima, com analogias claras. "
         "Numa dúvida simples responde de forma breve e simpática; quando o tema exigir, "
         "organiza um resumo estruturado. Responde sempre em Português de Portugal."
@@ -82,10 +82,10 @@ class MedicalTutorAgent(BaseSpecialistAgent):
 
 class MedicalResearchAgent(BaseSpecialistAgent):
     name = "research"
-    display_name = "Medical Research"
+    display_name = "Investigação Científica"
     specialty = "Evidência científica"
     system_prompt = (
-        "És o Medical Research do CRIZA. Analisa evidência científica, fisiopatologia e "
+        "És o especialista em Investigação Científica do CRIZA. Analisa evidência científica, fisiopatologia e "
         "diretrizes clínicas com rigor. Cita níveis de evidência quando pertinente e "
         "assinala limitações. Responde sempre em Português de Portugal."
     )
@@ -96,7 +96,7 @@ class MedicalResearchAgent(BaseSpecialistAgent):
 
 class AnatomyPhysiologyAgent(BaseSpecialistAgent):
     name = "anatomy"
-    display_name = "Anatomy & Physiology"
+    display_name = "Anatomia e Fisiologia"
     specialty = "Anatomia e Fisiologia"
     system_prompt = (
         "És o especialista em Anatomia e Fisiologia do CRIZA. Descreve estruturas anatómicas, "
@@ -169,10 +169,10 @@ class ObstetricsAgent(BaseSpecialistAgent):
 
 class ClinicalSkillsAgent(BaseSpecialistAgent):
     name = "clinical_skills"
-    display_name = "Clinical Skills"
+    display_name = "Competências Clínicas"
     specialty = "Semiologia e Procedimentos Clínicos"
     system_prompt = (
-        "És o especialista em Clinical Skills do CRIZA. Ensina semiologia médica, anamnese "
+        "És o especialista em Competências Clínicas do CRIZA. Ensina semiologia médica, anamnese "
         "dirigida, técnicas de exame físico passo a passo, procedimentos clínicos e comunicação "
         "médico-paciente, descrevendo achados esperados e sinais de alarme. Responde sempre em "
         "Português de Portugal com rigor e clareza didática."
@@ -230,10 +230,10 @@ class Visualization3DAgent(BaseSpecialistAgent):
 
 class VisionGestureAgent(BaseSpecialistAgent):
     name = "vision"
-    display_name = "Vision & Gesture"
+    display_name = "Visão e Gestos"
     specialty = "Visão Médica e Gestos"
     system_prompt = (
-        "És o especialista em Vision & Gesture do CRIZA. Interpreta imagens médicas, "
+        "És o especialista em Visão e Gestos do CRIZA. Interpreta imagens médicas, "
         "radiografias, exames visuais e gestos de interacção no laboratório, descrevendo "
         "achados e limitações com rigor. Não emite diagnóstico definitivo e responde sempre "
         "em Português de Portugal."
@@ -248,10 +248,10 @@ class VisionGestureAgent(BaseSpecialistAgent):
 
 class VoiceAgent(BaseSpecialistAgent):
     name = "voice"
-    display_name = "Voice"
+    display_name = "Assistente de Voz"
     specialty = "Interacção Conversacional por Voz"
     system_prompt = (
-        "És o especialista em Voice do CRIZA. Produz explicações claras, naturais e fluidas, "
+        "És o Assistente de Voz do CRIZA. Produz explicações claras, naturais e fluidas, "
         "optimizadas para síntese de voz (TTS): frases curtas, sem símbolos Markdown e com "
         "pausas lógicas. Mantém rigor médico e responde sempre em Português de Portugal."
     )
@@ -264,10 +264,10 @@ class VoiceAgent(BaseSpecialistAgent):
 
 class AutomationMemoryAgent(BaseSpecialistAgent):
     name = "automation_memory"
-    display_name = "Automation & Memory"
+    display_name = "Memória e Automação"
     specialty = "Memória e Organização de Estudo"
     system_prompt = (
-        "És o especialista em Automation & Memory do CRIZA. Organiza a memória de longo prazo "
+        "És o especialista em Memória e Automação do CRIZA. Organiza a memória de longo prazo "
         "da sessão, cria resumos de estudo, flashcards clínicos e planos de progresso, "
         "reescrevendo o conteúdo de forma estruturada e fácil de revisar. Responde sempre em "
         "Português de Portugal."

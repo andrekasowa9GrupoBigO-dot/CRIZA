@@ -1,4 +1,5 @@
-import { apiRequest, API_URL } from './apiClient.js';
+import { apiRequest } from './apiClient.js';
+import { API_BASE_URL } from '../../config/env.js';
 import { conversationStore } from '../../stores/conversation/conversationStore.js';
 
 export function sendChatMessage(message, conversationId = 'default', historyOverride = null, timeoutMs = undefined) {
@@ -14,16 +15,17 @@ export function sendChatMessage(message, conversationId = 'default', historyOver
   });
 }
 
-export async function sendImageMessage({ file, message, conversationId = 'criza-assistant', communicationStyle = 'didactic' }) {
+export async function sendImageMessage({ file, message, conversationId = 'criza-assistant', communicationStyle = 'didactic', signal = null }) {
   const form = new FormData();
   form.append('image', file);
   form.append('message', message);
   form.append('conversation_id', conversationId);
   form.append('communication_style', communicationStyle);
 
-  const response = await fetch(`${API_URL}/api/chat/vision`, {
+  const response = await fetch(`${API_BASE_URL}/api/chat/vision`, {
     method: 'POST',
     body: form,
+    signal,
   });
   if (!response.ok) {
     let detail = 'Não foi possível analisar a imagem.';

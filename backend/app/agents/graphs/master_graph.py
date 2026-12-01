@@ -56,13 +56,13 @@ class MasterAgentGraph:
 
         if state["intent"] == "medical_research":
             agent = await run_medical_research(message, history)
-            state.update(agent_id="medical-research", agent_name="Medical Research", provider="auto")
+            state.update(agent_id="medical-research", agent_name="Investigação Científica", provider="auto")
         elif state["intent"] == "anatomy_physiology":
             agent = await run_anatomy_physiology(message, history)
-            state.update(agent_id="anatomy-physiology", agent_name="Anatomy & Physiology", provider="auto")
+            state.update(agent_id="anatomy-physiology", agent_name="Anatomia e Fisiologia", provider="auto")
         else:
             agent = await run_medical_tutor(message, history)
-            state.update(agent_id="medical-tutor", agent_name="Medical Tutor", provider="auto")
+            state.update(agent_id="medical-tutor", agent_name="Tutor Médico", provider="auto")
 
         state["reply"] = agent["reply"]
         citations = [item["citation"] for item in state.get("knowledge", [])]

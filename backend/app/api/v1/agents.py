@@ -5,18 +5,18 @@ from app.schemas.agent import Agent
 router = APIRouter(prefix="/api", tags=["agents"])
 
 AGENTS = [
-    ("master-agent", "Master Agent", "Orquestração", "Encaminha intenções para os agentes especializados.", "active", True),
-    ("medical-tutor", "Medical Tutor", "Ensino médico", "Apoia estudo clínico e explicação de conceitos.", "active", True),
-    ("medical-research", "Medical Research", "Investigação científica", "Pesquisa e síntese de literatura médica.", "active", True),
-    ("anatomy-physiology", "Anatomy & Physiology", "Anatomia e fisiologia", "Modelos anatómicos e fisiológicos 3D.", "active", True),
-    ("clinical-diagnosis", "Clinical Diagnosis", "Diagnóstico clínico", "Organização de raciocínio clínico educativo.", "planned", False),
-    ("radiology", "Radiology Assistant", "Radiologia", "Análise educativa de modalidades de imagem.", "planned", False),
-    ("pharmacology", "Pharmacology Expert", "Farmacologia", "Mecanismos, interações e princípios farmacológicos.", "planned", False),
-    ("nursing", "Nursing Mentor", "Enfermagem", "Apoio educativo a práticas de enfermagem.", "planned", False),
-    ("genetics", "Genetics Specialist", "Genética médica", "Conceitos hereditários e variantes genéticas.", "planned", False),
-    ("emergency", "Emergency Medicine", "Medicina de emergência", "Priorização clínica educativa em situações agudas.", "planned", False),
-    ("surgery", "Surgery Assistant", "Cirurgia", "Apoio a anatomia e preparação cirúrgica.", "planned", False),
-    ("public-health", "Public Health Analyst", "Saúde pública", "Epidemiologia, vigilância e políticas de saúde.", "planned", False),
+    ("master-agent", "Coordenador Clínico", "Orquestração", "Encaminha intenções para os agentes especializados.", "active", True),
+    ("medical-tutor", "Tutor Médico", "Ensino médico", "Apoia estudo clínico e explicação de conceitos.", "active", True),
+    ("medical-research", "Investigação Científica", "Investigação científica", "Pesquisa e síntese de literatura médica.", "active", True),
+    ("anatomy-physiology", "Anatomia e Fisiologia", "Anatomia e fisiologia", "Modelos anatómicos e fisiológicos 3D.", "active", True),
+    ("clinical-diagnosis", "Diagnóstico Clínico", "Diagnóstico clínico", "Organização de raciocínio clínico educativo.", "planned", False),
+    ("radiology", "Assistente de Radiologia", "Radiologia", "Análise educativa de modalidades de imagem.", "planned", False),
+    ("pharmacology", "Especialista em Farmacologia", "Farmacologia", "Mecanismos, interações e princípios farmacológicos.", "planned", False),
+    ("nursing", "Mentor de Enfermagem", "Enfermagem", "Apoio educativo a práticas de enfermagem.", "planned", False),
+    ("genetics", "Especialista em Genética", "Genética médica", "Conceitos hereditários e variantes genéticas.", "planned", False),
+    ("emergency", "Medicina de Emergência", "Medicina de emergência", "Priorização clínica educativa em situações agudas.", "planned", False),
+    ("surgery", "Assistente de Cirurgia", "Cirurgia", "Apoio a anatomia e preparação cirúrgica.", "planned", False),
+    ("public-health", "Analista de Saúde Pública", "Saúde pública", "Epidemiologia, vigilância e políticas de saúde.", "planned", False),
 ]
 
 

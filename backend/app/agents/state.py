@@ -6,7 +6,7 @@ from typing import Annotated, Any, TypedDict
 
 
 class SubTask(TypedDict):
-    """Uma subtarefa delegada pelo Master Agent a um especialista."""
+    """Uma subtarefa delegada pelo Coordenador Clínico a um especialista."""
 
     agent: str
     instruction: str

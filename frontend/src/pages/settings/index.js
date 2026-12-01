@@ -1,4 +1,5 @@
 import './settings.css';
+import { API_BASE_URL } from '../../config/env.js';
 import { cloneVoiceProfile, getVoiceProfiles, deleteVoiceProfile } from '../../services/api/voiceProfileService.js';
 import { getHealth } from '../../services/api/agentService.js';
 import { voiceStore } from '../../stores/voice/voiceStore.js';
@@ -71,14 +72,15 @@ export default function renderSettings(rootElement) {
   rootElement.innerHTML = `
     <section class="page criza-settings">
       <header class="criza-settings__hero">
+        <svg class="criza-settings__ecg" viewBox="0 0 420 44" preserveAspectRatio="none" aria-hidden="true"><path d="M0 24h48l8-2 6-12 8 24 7-17 6 7h52l8-2 6-10 8 22 7-11 6 5h72l8-2 6-13 8 25 7-17 6 7h50" fill="none" stroke="#14b8a6" stroke-width="1.8" stroke-linejoin="round"/></svg>
         <div class="criza-settings__hero-copy">
-          <p class="criza-settings__eyebrow">CRIZA AI // CONFIGURAÇÕES</p>
-          <h1>Configurações e perfil</h1>
-          <p class="criza-settings__lead">Personalize a voz do tutor, consulte as integrações e valide o estado do sistema em tempo real.</p>
+          <p class="criza-settings__hero-pill">● Ambiente Web • Configurações Técnicas</p>
+          <h1>Definições da Plataforma</h1>
+          <p class="criza-settings__lead">Configure motores de IA, conectividade em nuvem, áudio e privacidade do ambiente Web.</p>
         </div>
-        <div class="criza-settings__status" data-settings-status>
-          <span class="criza-settings__status-dot" aria-hidden="true"></span>
-          <span data-settings-status-label>A verificar sistema…</span>
+        <div class="criza-settings__visual">
+          <div class="criza-settings__logo"><img src="/criza-logo.png" alt="Logótipo CRIZA" /></div>
+          <p>ESTUDE <span>•</span> APRENDA <span>•</span> EVOLUA COM CRIZA</p>
         </div>
       </header>
 
@@ -97,7 +99,7 @@ export default function renderSettings(rootElement) {
             <div class="criza-settings__fields">
               <label class="criza-settings__field">
                 <span>Nome do Perfil Vocal</span>
-                <input name="voiceName" required maxlength="80" placeholder="Voz Tutor Angola" />
+                <input name="voiceName" required maxlength="80" placeholder="Voz Tutor Médico Angola" />
               </label>
               <label class="criza-settings__field">
                 <span>Voice ID Manual (Opcional)</span>
@@ -115,11 +117,13 @@ export default function renderSettings(rootElement) {
               <audio data-record-preview controls hidden></audio>
             </div>
 
-            <label class="criza-settings__field">
-              <span>Carregar Ficheiro de Áudio</span>
-              <input name="voiceFile" type="file" accept=".wav,.mp3,.webm,.ogg,audio/wav,audio/mpeg,audio/webm,audio/ogg" />
+            <div class="voice-dropzone" data-voice-dropzone role="button" tabindex="0" aria-label="Selecionar amostra de áudio">
+              <input name="voiceFile" type="file" accept=".wav,.mp3,.webm,.ogg,audio/wav,audio/mpeg,audio/webm,audio/ogg" hidden data-voice-file />
+              <span class="voice-dropzone__icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0L8 8m4-4 4 4"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg></span>
+              <strong>Clique ou arraste a amostra de voz aqui</strong>
               <small>.wav, .mp3, .webm ou .ogg</small>
-            </label>
+            </div>
+            <p class="voice-file-preview" data-voice-file-preview hidden><span data-voice-file-name></span><button type="button" data-clear-voice-file aria-label="Remover ficheiro">×</button></p>
 
             <label class="consent-check">
               <input name="consent" type="checkbox" required />
@@ -139,48 +143,36 @@ export default function renderSettings(rootElement) {
           </div>
         </article>
 
-        <aside class="criza-settings__side">
-          <article class="criza-settings__card criza-settings__card--integrations" id="integrations-panel">
-            <header class="criza-settings__card-head">
-              <div>
-                <p class="criza-settings__eyebrow">CONECTIVIDADE</p>
-                <h2>Integrações</h2>
-              </div>
-            </header>
-            <div class="integration-list">
-              <div class="integration-row">
-                <span class="integration-row__icon">${icon('ollama')}</span>
-                <div><strong>Ollama</strong><small>Modelo local, chat e embeddings</small></div>
-                <span class="integration-row__status" data-integration-ollama>A VERIFICAR</span>
-              </div>
-              <div class="integration-row">
-                <span class="integration-row__icon">${icon('api')}</span>
-                <div><strong>APIs médicas</strong><small>Web research e serviços auxiliares</small></div>
-                <span class="integration-row__status is-online">DISPONÍVEL</span>
-              </div>
-              <div class="integration-row">
-                <span class="integration-row__icon">${icon('voice')}</span>
-                <div><strong>Voz</strong><small>Perfis clonados e síntese por navegador</small></div>
-                <span class="integration-row__status">CONFIGURÁVEL ACIMA</span>
-              </div>
-            </div>
-          </article>
+        <article class="criza-settings__card st-card" id="engines-panel">
+          <header class="criza-settings__card-head">
+            <div><p class="criza-settings__eyebrow">Infraestrutura</p><h2>Motores de IA &amp; Conectividade Web</h2></div>
+            <span class="criza-settings__status" data-settings-status><span class="criza-settings__status-dot"></span><span data-settings-status-label>A verificar…</span></span>
+          </header>
+          <div class="st-info">
+            <div><span>Backend API</span><strong data-api-url>${escapeHtml(API_BASE_URL)}</strong></div>
+            <div><span>Provedor activo</span><strong data-system-provider>—</strong></div>
+            <div><span>Modelo</span><strong data-system-model>—</strong></div>
+            <div><span>Base de Dados</span><strong data-system-db>A consultar</strong></div>
+            <div><span>Versão</span><strong data-system-version>—</strong></div>
+          </div>
+          <div class="integration-list">
+            <div class="integration-row"><span class="integration-row__icon">${icon('ollama')}</span><div><strong>Motor local</strong><small>Modelo e embeddings no dispositivo</small></div><span class="integration-row__status" data-integration-ollama>A VERIFICAR</span></div>
+            <div class="integration-row"><span class="integration-row__icon">${icon('api')}</span><div><strong>Nuvem rápida</strong><small>Provedor remoto configurado</small></div><span class="integration-row__status is-online">DISPONÍVEL</span></div>
+            <div class="integration-row"><span class="integration-row__icon">${icon('voice')}</span><div><strong>Voz</strong><small>Perfis clonados e síntese do navegador</small></div><span class="integration-row__status">CONFIGURÁVEL</span></div>
+          </div>
+          <p class="criza-settings__hint" data-system-hint>A contactar o backend CRIZA…</p>
+          <button type="button" class="button button-accent" data-test-connection>Testar Conexão</button>
+        </article>
 
-          <article class="criza-settings__card criza-settings__card--system">
-            <header class="criza-settings__card-head">
-              <div>
-                <p class="criza-settings__eyebrow">SISTEMA</p>
-                <h2>Estado do motor</h2>
-              </div>
-            </header>
-            <div class="criza-settings__system">
-              <div><span>Modelo activo</span><strong data-system-model>—</strong></div>
-              <div><span>Fornecedor</span><strong data-system-provider>—</strong></div>
-              <div><span>Versão da app</span><strong data-system-version>—</strong></div>
-            </div>
-            <p class="criza-settings__hint" data-system-hint>A contactar o backend FastAPI…</p>
-          </article>
-        </aside>
+        <article class="criza-settings__card st-card" id="privacy-panel">
+          <header class="criza-settings__card-head"><div><p class="criza-settings__eyebrow">Privacidade</p><h2>Dados &amp; Privacidade</h2></div></header>
+          <p class="criza-settings__hint">Os dados de estudo ficam neste navegador. Exporte um backup antes de limpar o cache local.</p>
+          <div class="st-privacy-actions">
+            <button type="button" class="button button-accent" data-export-backup>Exportar backup JSON</button>
+            <button type="button" class="button st-danger" data-clear-cache>Limpar cache local</button>
+          </div>
+          <p class="criza-settings__hint" data-privacy-message></p>
+        </article>
       </div>
     </section>`;
 
@@ -192,6 +184,30 @@ export default function renderSettings(rootElement) {
   const stopButton = rootElement.querySelector('[data-stop-recording]');
   const counter = rootElement.querySelector('[data-record-counter]');
   const preview = rootElement.querySelector('[data-record-preview]');
+  const voiceDropzone = rootElement.querySelector('[data-voice-dropzone]');
+  const voiceFileInput = rootElement.querySelector('[data-voice-file]');
+  const voiceFilePreview = rootElement.querySelector('[data-voice-file-preview]');
+  const voiceFileName = rootElement.querySelector('[data-voice-file-name]');
+  const privacyMessage = rootElement.querySelector('[data-privacy-message]');
+
+  function setVoiceFilePreview(file) {
+    if (!file) {
+      voiceFilePreview.hidden = true;
+      voiceFileName.textContent = '';
+      voiceFileInput.value = '';
+      return;
+    }
+    voiceFilePreview.hidden = false;
+    voiceFileName.textContent = `${file.name} • ${(file.size / (1024 * 1024)).toFixed(2)} MB`;
+  }
+
+  function pickVoiceFile(file) {
+    if (!file) return;
+    const transfer = new DataTransfer();
+    transfer.items.add(file);
+    voiceFileInput.files = transfer.files;
+    setVoiceFilePreview(file);
+  }
 
   let recordedBlob = null;
   let recorder = null;
@@ -215,6 +231,7 @@ export default function renderSettings(rootElement) {
     const providerEl = rootElement.querySelector('[data-system-provider]');
     const versionEl = rootElement.querySelector('[data-system-version]');
     const hintEl = rootElement.querySelector('[data-system-hint]');
+    const dbEl = rootElement.querySelector('[data-system-db]');
 
     try {
       const health = await getHealth();
@@ -233,6 +250,7 @@ export default function renderSettings(rootElement) {
       if (modelEl) modelEl.textContent = String(model.model || '—');
       if (providerEl) providerEl.textContent = provider.toUpperCase();
       if (versionEl) versionEl.textContent = `v${health?.version || '—'}`;
+      if (dbEl) dbEl.textContent = String(health?.database || health?.storage_backend || health?.db || 'Não informado');
       if (hintEl) {
         hintEl.textContent = model.configure
           ? `Configurar: ${model.configure}`
@@ -382,6 +400,61 @@ export default function renderSettings(rootElement) {
     } catch (error) {
       result.textContent = error.message;
     }
+  });
+
+  voiceDropzone.addEventListener('click', () => voiceFileInput.click());
+  voiceDropzone.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      voiceFileInput.click();
+    }
+  });
+  ['dragenter', 'dragover'].forEach((type) => {
+    voiceDropzone.addEventListener(type, (event) => {
+      event.preventDefault();
+      voiceDropzone.classList.add('is-dragover');
+    });
+  });
+  ['dragleave', 'drop'].forEach((type) => {
+    voiceDropzone.addEventListener(type, (event) => {
+      event.preventDefault();
+      voiceDropzone.classList.remove('is-dragover');
+    });
+  });
+  voiceDropzone.addEventListener('drop', (event) => pickVoiceFile(event.dataTransfer?.files?.[0]));
+  voiceFileInput.addEventListener('change', (event) => setVoiceFilePreview(event.target.files?.[0]));
+  rootElement.querySelector('[data-clear-voice-file]').addEventListener('click', () => setVoiceFilePreview(null));
+
+  rootElement.querySelector('[data-test-connection]').addEventListener('click', async (event) => {
+    const button = event.currentTarget;
+    button.disabled = true;
+    button.textContent = 'A testar ligação…';
+    await loadHealth();
+    button.disabled = false;
+    button.textContent = 'Testar Conexão';
+  });
+
+  rootElement.querySelector('[data-export-backup]').addEventListener('click', () => {
+    const keys = ['criza_profile', 'criza_accounts', 'criza_solved_cases', 'criza_academy_progress', 'criza.assistant.conversations'];
+    const backup = { exportedAt: new Date().toISOString(), data: {} };
+    keys.forEach((key) => {
+      try { const value = localStorage.getItem(key); if (value) backup.data[key] = JSON.parse(value); } catch (_) {}
+    });
+    const url = URL.createObjectURL(new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `criza-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    link.click();
+    URL.revokeObjectURL(url);
+    privacyMessage.textContent = 'Backup exportado com sucesso.';
+  });
+
+  rootElement.querySelector('[data-clear-cache]').addEventListener('click', () => {
+    if (!window.confirm('Limpar o cache local de progresso e conversas? A sessão actual será mantida.')) return;
+    ['criza_solved_cases', 'criza_academy_progress', 'criza.assistant.conversations', 'criza_study_plan', 'criza.pendingPrompt'].forEach((key) => {
+      try { localStorage.removeItem(key); sessionStorage.removeItem(key); } catch (_) {}
+    });
+    privacyMessage.textContent = 'Cache local limpo com segurança.';
   });
 
   loadProfiles();

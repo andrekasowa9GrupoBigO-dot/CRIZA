@@ -21,6 +21,7 @@ class VoiceStore extends Store {
       wakeWordEnabled: false,
       ttsEnabled: true,
       voiceLocale: 'pt-PT',
+      speechRate: 1,
       voiceProfileId: null,
       voiceProfileName: 'Voz do sistema',
       voiceFallbackNotice: '',
@@ -56,6 +57,11 @@ class VoiceStore extends Store {
   setVoiceLocale(locale) {
     const valid = ['pt-PT', 'pt-BR', 'pt-AO', 'pt'].includes(locale) ? locale : 'pt-PT';
     this.setState({ voiceLocale: valid });
+  }
+
+  setSpeechRate(rate) {
+    const value = Number(rate);
+    this.setState({ speechRate: Number.isFinite(value) ? Math.min(1.5, Math.max(0.75, value)) : 1 });
   }
 
   setVoiceProfile(profile = null) {
