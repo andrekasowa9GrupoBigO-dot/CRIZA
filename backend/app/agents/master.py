@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field, ValidationError, field_validator
 from app.agents.base import student_profile_guidance
 from app.agents.state import MultiAgentState, SubTask
 from app.agents.specialists import ACTIVE_AGENT_NAMES, SPECIALIST_REGISTRY
-from app.core.llm import get_llm
+from app.core.llm import describe_llm_failure, extract_text_content, get_llm
 from app.services.memory_service import memory_service
 
 AGENT_IDS = ", ".join(ACTIVE_AGENT_NAMES)
@@ -226,8 +226,7 @@ async def master_plan_node(state: MultiAgentState) -> dict[str, Any]:
         if profile_guidance:
             planner_system += f"\n{profile_guidance}"
         response = await llm.ainvoke([("system", planner_system), ("human", prompt)])
-        content = getattr(response, "content", "")
-        data = _extract_json(content if isinstance(content, str) else str(content))
+        data = _extract_json(extract_text_content(response))
         if data:
             plan = MasterPlan.model_validate(data)
     except (ValidationError, Exception) as error:
@@ -312,17 +311,16 @@ async def master_synthesize_node(state: MultiAgentState) -> dict[str, Any]:
                 ("human", prompt),
             ]
         )
-        content = getattr(response, "content", "")
-        final = content if isinstance(content, str) else str(content)
+        final = extract_text_content(response)
     except Exception as error:
-        synth_error = type(error).__name__
+        synth_error = describe_llm_failure(error, limit=220)
         final = "\n\n".join(
             f"**{value.get('display_name', key)}**: {value.get('reply', '')}"
             for key, value in outputs.items()
             if isinstance(value, dict)
         )
         final += (
-            "\n\n> O modelo local não está disponível neste momento. "
+            "\n\n> O modelo de IA não está disponível neste momento. "
             "Síntese automática em modo de fallback; tente novamente em instantes."
         )
 

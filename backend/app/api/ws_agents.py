@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
+from time import monotonic
 from typing import Any
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
@@ -12,12 +14,15 @@ from app.agents.graph import execute_specialists_node
 from app.agents.master import master_plan_node, master_synthesize_node
 from app.agents.specialists import SPECIALIST_REGISTRY
 from app.api.multiagent import (
+    AGENT_REQUEST_TIMEOUT,
+    TIMEOUT_DETAIL,
     MultiAgentRequest,
     MultiAgentResponse,
     _collect_knowledge_sources,
     _collect_ui_actions,
     _initial_state,
     _persist_exchange,
+    _provider_failure,
 )
 
 logger = logging.getLogger("criza.ws_agents")
@@ -50,6 +55,13 @@ async def agents_websocket(websocket: WebSocket, session_id: str) -> None:
             context=payload.get("context") or {},
         )
         state: dict[str, Any] = _initial_state(request, session_id)
+        deadline = monotonic() + AGENT_REQUEST_TIMEOUT
+
+        async def guard(coro: Any) -> Any:
+            remaining = deadline - monotonic()
+            if remaining <= 0:
+                raise asyncio.TimeoutError
+            return await asyncio.wait_for(coro, timeout=remaining)
 
         await websocket.send_json({
             "type": "status",
@@ -66,7 +78,7 @@ async def agents_websocket(websocket: WebSocket, session_id: str) -> None:
                 "agents": [target],
             })
         else:
-            plan_update = await master_plan_node(state)
+            plan_update = await guard(master_plan_node(state))
             state.update(plan_update)
             await websocket.send_json({
                 "type": "plan",
@@ -79,14 +91,20 @@ async def agents_websocket(websocket: WebSocket, session_id: str) -> None:
             "stage": "executing",
             "message": "Especialistas a colaborar em paralelo...",
         })
-        state.update(await execute_specialists_node(state))
+        state.update(await guard(execute_specialists_node(state)))
 
         await websocket.send_json({
             "type": "status",
             "stage": "synthesizing",
             "message": "Coordenador Clínico a validar e consolidar a resposta...",
         })
-        state.update(await master_synthesize_node(state))
+        state.update(await guard(master_synthesize_node(state)))
+
+        failure = _provider_failure(state.get("agent_outputs") or {})
+        if failure:
+            logger.error("Canal WebSocket sem resposta do provedor: %s", failure)
+            await websocket.send_json({"type": "error", "message": failure})
+            return
 
         response = MultiAgentResponse(
             session_id=session_id,
@@ -112,6 +130,12 @@ async def agents_websocket(websocket: WebSocket, session_id: str) -> None:
         await websocket.send_json({"type": "result", "data": response.model_dump()})
     except WebSocketDisconnect:
         return
+    except asyncio.TimeoutError:
+        logger.error("Canal WebSocket multiagente excedeu o tempo limite.")
+        try:
+            await websocket.send_json({"type": "error", "message": TIMEOUT_DETAIL})
+        except Exception:
+            pass
     except Exception as error:
         logger.exception("Falha no canal WebSocket multiagente")
         try:

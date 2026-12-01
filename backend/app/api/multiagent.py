@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import uuid
 from typing import Any
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from app.agents.graph import criza_orchestrator
@@ -18,6 +19,14 @@ from app.services.memory_service import memory_service
 logger = logging.getLogger("criza.multiagent")
 
 router = APIRouter(prefix="/api/agents", tags=["multiagent"])
+
+# Abaixo do timeout de 120s do frontend, para devolver um erro claro em vez de
+# deixar o pedido pendurado.
+AGENT_REQUEST_TIMEOUT = 95.0
+TIMEOUT_DETAIL = (
+    "O sistema multiagente excedeu o tempo limite. O modelo Gemini pode estar "
+    "sobrecarregado ou a cadeia de contingência esgotada; tente novamente em instantes."
+)
 
 
 class MultiAgentRequest(BaseModel):
@@ -85,6 +94,17 @@ def _collect_ui_actions(
     return collected
 
 
+def _provider_failure(outputs: dict[str, Any]) -> str | None:
+    """Devolve o erro do provedor se *todos* os agentes falharam por indisponibilidade."""
+    items = [item for item in outputs.values() if isinstance(item, dict)]
+    if not items:
+        return None
+    errors = [str(item.get("llm_error") or "").strip() for item in items]
+    if not all(errors):
+        return None
+    return errors[0]
+
+
 def _initial_state(payload: MultiAgentRequest, session_id: str) -> MultiAgentState:
     summary = memory_service.get_recent_context_summary(session_id)
     context = dict(payload.context or {})
@@ -140,7 +160,15 @@ async def ask_multiagent(payload: MultiAgentRequest) -> MultiAgentResponse:
         direct_state["execution_plan"] = [
             {"agent": specialist.name, "instruction": payload.query}
         ]
-        output = await specialist.run(direct_state)
+        try:
+            output = await asyncio.wait_for(
+                specialist.run(direct_state), timeout=AGENT_REQUEST_TIMEOUT
+            )
+        except asyncio.TimeoutError as error:
+            raise HTTPException(status_code=503, detail=TIMEOUT_DETAIL) from error
+        failure = _provider_failure({specialist.name: output})
+        if failure:
+            raise HTTPException(status_code=503, detail=failure)
         response = MultiAgentResponse(
             session_id=session_id,
             response=str(output.get("reply") or ""),
@@ -161,7 +189,17 @@ async def ask_multiagent(payload: MultiAgentRequest) -> MultiAgentResponse:
         )
         return response
 
-    result = await criza_orchestrator.ainvoke(state)
+    try:
+        result = await asyncio.wait_for(
+            criza_orchestrator.ainvoke(state), timeout=AGENT_REQUEST_TIMEOUT
+        )
+    except asyncio.TimeoutError as error:
+        logger.error("Consulta multiagente excedeu %.0fs.", AGENT_REQUEST_TIMEOUT)
+        raise HTTPException(status_code=503, detail=TIMEOUT_DETAIL) from error
+    failure = _provider_failure(result.get("agent_outputs") or {})
+    if failure:
+        logger.error("Consulta multiagente sem resposta do provedor: %s", failure)
+        raise HTTPException(status_code=503, detail=failure)
     response = MultiAgentResponse(
         session_id=session_id,
         response=str(result.get("final_response") or ""),

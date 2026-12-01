@@ -2,10 +2,13 @@
 
 Estratégia de resiliência:
 
-1. Gera embeddings com ``OllamaEmbeddings`` (modelo ``OLLAMA_EMBED_MODEL``,
-   por omissão ``nomic-embed-text``).
-2. Se o Ollama estiver offline, usa um embedding determinístico em ``numpy``
-   (hashing de tokens normalizado), garantindo que a API continua funcional.
+1. Gera embeddings com Google Gemini (``gemini-embedding-001``, 768 dimensões)
+   quando ``AI_PROVIDER`` é ``gemini`` ou ``auto`` com ``GEMINI_API_KEY``,
+   ou com ``OllamaEmbeddings`` (``OLLAMA_EMBED_MODEL``, por omissão ``nomic-embed-text``)
+   quando ``AI_PROVIDER=ollama``.
+2. Se o provedor de embeddings estiver indisponível ou sem chave configurada, usa um
+   embedding determinístico em ``numpy`` (hashing de tokens normalizado), garantindo
+   que a API continua funcional.
 3. Se ``DATABASE_URL`` estiver configurado e o PostgreSQL acessível, persiste
    em ``knowledge_chunks`` / ``agent_feedback`` com ``pgvector``.
 4. Caso contrário, persiste em ``backend/data/rag_store.json`` e faz busca por
@@ -24,6 +27,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+import httpx
 import numpy as np
 
 try:  # pragma: no cover - dependência opcional em runtime
@@ -39,7 +43,7 @@ except Exception:  # pragma: no cover
     register_vector = None  # type: ignore[assignment]
 
 from app.core.config import settings
-from app.core.llm import list_ollama_models
+from app.core.llm import list_ollama_models, resolve_provider
 
 logger = logging.getLogger("criza.rag")
 
@@ -49,7 +53,11 @@ STORE_FILE = DATA_DIR / "rag_store.json"
 
 EMBEDDING_DIM = 768
 DEFAULT_EMBED_MODEL = "nomic-embed-text"
+DEFAULT_GEMINI_EMBED_MODEL = "gemini-embedding-001"
 DEFAULT_OLLAMA_BASE_URL = "http://localhost:11434"
+GEMINI_EMBED_URL_TEMPLATE = (
+    "https://generativelanguage.googleapis.com/v1beta/models/{model}:embedContent"
+)
 MIN_SCORE = 0.05
 
 ACTIVE_AGENT_NAMES = (
@@ -130,6 +138,8 @@ class RAGLearningService:
         self._lock = threading.RLock()
         self._embeddings = None
         self._embed_disabled = False
+        self._gemini_embed_model: str | None = None
+        self._gemini_embed_disabled = False
         self._pg_dsn = _normalize_dsn(
             os.getenv("DATABASE_URL") or settings.database_url
         )
@@ -168,8 +178,66 @@ class RAGLearningService:
         temporary.replace(self.store_file)
 
     # ------------------------------------------------------------------
-    # Embeddings (Ollama com fallback determinístico em numpy)
+    # Embeddings (Gemini / Ollama com fallback determinístico em numpy)
     # ------------------------------------------------------------------
+    def _gemini_embedding(self, text: str) -> list[float] | None:
+        api_key = (os.getenv("GEMINI_API_KEY") or settings.gemini_api_key or "").strip()
+        if self._gemini_embed_disabled or not api_key:
+            return None
+
+        configured = (
+            os.getenv("GEMINI_EMBED_MODEL")
+            or settings.gemini_embed_model
+            or DEFAULT_GEMINI_EMBED_MODEL
+        ).strip()
+        candidates = (
+            [self._gemini_embed_model]
+            if self._gemini_embed_model
+            else list(dict.fromkeys([configured, DEFAULT_GEMINI_EMBED_MODEL, "gemini-embedding-2"]))
+        )
+        snippet = (text or "")[:8000]
+
+        try:
+            with httpx.Client(timeout=20.0) as client:
+                for model in candidates:
+                    url = GEMINI_EMBED_URL_TEMPLATE.format(model=model)
+                    payload = {
+                        "model": f"models/{model}",
+                        "content": {"parts": [{"text": snippet}]},
+                        "outputDimensionality": EMBEDDING_DIM,
+                    }
+                    response = client.post(url, params={"key": api_key}, json=payload)
+                    if response.status_code == 404:
+                        logger.warning("Modelo de embeddings Gemini '%s' indisponível (404).", model)
+                        continue
+                    if response.status_code in (429, 500, 502, 503, 504):
+                        logger.warning(
+                            "Embeddings Gemini '%s' indisponíveis (%s); a tentar o próximo modelo.",
+                            model,
+                            response.status_code,
+                        )
+                        continue
+                    if response.status_code in (401, 403):
+                        logger.warning(
+                            "Chave GEMINI_API_KEY rejeitada nos embeddings (%s); a usar fallback numpy.",
+                            response.status_code,
+                        )
+                        self._gemini_embed_disabled = True
+                        return None
+                    response.raise_for_status()
+                    values = response.json().get("embedding", {}).get("values")
+                    normalized = self._normalize_vector(values)
+                    if normalized is not None:
+                        self._gemini_embed_model = model
+                        return normalized
+        except Exception as error:
+            logger.warning(
+                "Embeddings Gemini indisponíveis; a usar fallback numpy: %s", error
+            )
+            return None
+
+        return None
+
     def _get_embeddings(self):
         if OllamaEmbeddings is None:
             return None
@@ -253,7 +321,12 @@ class RAGLearningService:
         return _rounded(vector)
 
     def embed_text(self, text: str) -> list[float]:
-        embedding = self._ollama_embedding(text)
+        provider = resolve_provider()
+        embedding: list[float] | None = None
+        if provider == "gemini":
+            embedding = self._gemini_embedding(text)
+        elif provider == "ollama":
+            embedding = self._ollama_embedding(text)
         if embedding is None:
             embedding = self._fallback_embedding(text)
         return embedding

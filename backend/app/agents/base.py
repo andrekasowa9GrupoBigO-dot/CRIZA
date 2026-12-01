@@ -7,7 +7,7 @@ from abc import ABC, abstractmethod
 from typing import Any
 
 from app.agents.state import MultiAgentState
-from app.core.llm import get_llm
+from app.core.llm import describe_llm_failure, extract_text_content, get_llm
 from app.services.rag_service import rag_service
 
 HUMAN_TONE_GUIDANCE = (
@@ -88,13 +88,12 @@ class BaseSpecialistAgent(ABC):
                     ("human", prompt),
                 ]
             )
-            content = getattr(response, "content", "")
-            reply = content if isinstance(content, str) else str(content)
+            reply = extract_text_content(response)
         except Exception as error:
-            llm_error = type(error).__name__
+            llm_error = describe_llm_failure(error)
             reply = (
-                f"[{self.display_name}] O modelo local não está disponível neste momento. "
-                "O CRIZA continua operacional em modo de fallback; tente novamente em instantes."
+                f"[{self.display_name}] O modelo de IA não está disponível neste momento. "
+                f"{llm_error}"
             )
 
         return {

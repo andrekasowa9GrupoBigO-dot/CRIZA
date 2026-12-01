@@ -1,24 +1,64 @@
 from __future__ import annotations
 
 import logging
+from datetime import datetime, timezone
+from time import monotonic
 
 import httpx
 
 from app.core.config import settings
+from app.core.llm import (
+    GeminiUnavailableError,
+    describe_llm_failure,
+    gemini_model_chain,
+    note_model_failure,
+    note_model_success,
+)
 
 
 logger = logging.getLogger("criza.model_gateway")
 FALLBACK_DISCLAIMER = "Este resumo é educativo e não substitui avaliação clínica presencial."
+
+GEMINI_ATTEMPT_TIMEOUT = 25.0
+GEMINI_TOTAL_TIMEOUT = 60.0
+# Modelos que não servem para chat de texto (imagem, áudio, embeddings, etc.).
+GEMINI_CHAT_EXCLUDES = (
+    "image",
+    "tts",
+    "audio",
+    "embed",
+    "lyria",
+    "robotics",
+    "computer-use",
+    "transcribe",
+    "nano-banana",
+    "deep-research",
+    "antigravity",
+    "gemma",
+)
+# Famílias retiradas para novas chaves/projetos.
+GEMINI_RETIRED_PREFIXES = ("gemini-1.5", "gemini-2.0", "gemini-2.5")
+
+
+def _is_chat_candidate(name: str) -> bool:
+    lowered = name.lower()
+    if any(hint in lowered for hint in GEMINI_CHAT_EXCLUDES):
+        return False
+    return not any(lowered.startswith(prefix) for prefix in GEMINI_RETIRED_PREFIXES)
 
 
 class ModelGateway:
     def __init__(self) -> None:
         self.provider = settings.ai_provider.lower()
         self._gemini_model_cache: str | None = None
+        self._gemini_discovery: list[str] | None = None
+        self.last_error: dict | None = None
+        self.last_success_model: str | None = None
 
     def _resolve_provider(self) -> str:
-        if self.provider != "auto":
-            return self.provider
+        configured = (settings.ai_provider or self.provider or "auto").strip().lower()
+        if configured != "auto":
+            return configured
         if settings.gemini_api_key:
             return "gemini"
         if settings.groq_api_key:
@@ -27,28 +67,51 @@ class ModelGateway:
             return "openai"
         return "fallback"
 
-    async def _discover_gemini_model(self, client: httpx.AsyncClient) -> str:
-        if self._gemini_model_cache:
-            return self._gemini_model_cache
+    async def _discover_gemini_models(self, client: httpx.AsyncClient) -> list[str]:
+        """Lista modelos de chat válidos, excluindo famílias retiradas e não-textuais."""
+        if self._gemini_discovery is not None:
+            return list(self._gemini_discovery)
 
         url = "https://generativelanguage.googleapis.com/v1beta/models"
+        discovered: list[str] = []
         try:
-            response = await client.get(url, params={"key": settings.gemini_api_key, "pageSize": 1000})
+            response = await client.get(
+                url, params={"key": settings.gemini_api_key, "pageSize": 1000}
+            )
             response.raise_for_status()
-            models = response.json().get("models", [])
-            for model in models:
+            for model in response.json().get("models", []):
                 name = str(model.get("name", "")).removeprefix("models/")
                 methods = model.get("supportedGenerationMethods", [])
-                if "generateContent" in methods and "flash" in name.lower():
-                    self._gemini_model_cache = name
-                    logger.info("CRIZA discovered Gemini model: %s", name)
-                    return name
+                if "generateContent" in methods and _is_chat_candidate(name):
+                    discovered.append(name)
         except Exception as error:
             logger.error("CRIZA Gemini model discovery failed: %s", error)
 
-        return settings.gemini_model or "gemini-2.5-flash"
+        # Prefere o alias "latest" e depois os modelos flash mais recentes.
+        discovered.sort(
+            key=lambda name: (
+                0 if name == "gemini-flash-latest" else 1,
+                0 if "flash" in name else 1,
+            )
+        )
+        self._gemini_discovery = discovered[:8]
+        if self._gemini_discovery:
+            logger.info("CRIZA discovered Gemini models: %s", self._gemini_discovery)
+        return list(self._gemini_discovery)
 
-    async def generate(self, message: str, history: list[dict] | None = None, agent_name: str = "Tutor Médico") -> str:
+    def _record_failure(self, failures: list[str]) -> None:
+        self.last_error = {
+            "failures": failures,
+            "at": datetime.now(timezone.utc).isoformat(),
+        }
+
+    async def generate(
+        self,
+        message: str,
+        history: list[dict] | None = None,
+        agent_name: str = "Tutor Médico",
+        raise_on_failure: bool = False,
+    ) -> str:
         provider = self._resolve_provider()
         system_prompt = (
             "És o CRIZA, mentor inteligente de Medicina em Português. Conversa de forma natural, calorosa e clara. "
@@ -58,7 +121,9 @@ class ModelGateway:
         )
 
         if provider == "gemini" and settings.gemini_api_key:
-            return await self._generate_gemini(system_prompt, message, history, agent_name)
+            return await self._generate_gemini(
+                system_prompt, message, history, agent_name, raise_on_failure
+            )
         if provider in {"openai", "groq"}:
             api_key = settings.groq_api_key if provider == "groq" else settings.openai_api_key
             if api_key:
@@ -76,7 +141,14 @@ class ModelGateway:
 
         return self._generate_dynamic_fallback(message, agent_name)
 
-    async def _generate_gemini(self, system_prompt: str, message: str, history: list[dict] | None, agent_name: str = "Tutor Médico") -> str:
+    async def _generate_gemini(
+        self,
+        system_prompt: str,
+        message: str,
+        history: list[dict] | None,
+        agent_name: str = "Tutor Médico",
+        raise_on_failure: bool = False,
+    ) -> str:
         contents = []
         for item in history or []:
             role = "model" if item.get("role") == "assistant" else "user"
@@ -94,32 +166,76 @@ class ModelGateway:
             },
         }
 
-        async with httpx.AsyncClient(timeout=60.0) as client:
-            configured = settings.gemini_model or "gemini-3.5-flash"
-            candidates_models = list(dict.fromkeys([configured, "gemini-3.5-flash", "gemini-flash-latest"]))
-            for model in candidates_models:
+        chain = gemini_model_chain(settings.gemini_model)
+        candidates = list(dict.fromkeys(
+            ([self._gemini_model_cache] if self._gemini_model_cache else []) + chain
+        ))
+        failures: list[str] = []
+        discovered = False
+        deadline = monotonic() + float(
+            settings.gemini_total_timeout or GEMINI_TOTAL_TIMEOUT
+        )
+
+        async with httpx.AsyncClient(timeout=GEMINI_ATTEMPT_TIMEOUT) as client:
+            index = 0
+            while index < len(candidates):
+                model = candidates[index]
+                index += 1
+                if monotonic() >= deadline:
+                    failures.append("orçamento de tempo esgotado")
+                    break
                 url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
                 try:
-                    response = await client.post(url, params={"key": settings.gemini_api_key}, json=payload)
+                    response = await client.post(
+                        url, params={"key": settings.gemini_api_key}, json=payload
+                    )
                     if response.status_code == 404:
-                        discovered = await self._discover_gemini_model(client)
-                        if discovered and discovered not in candidates_models:
-                            candidates_models.append(discovered)
+                        failures.append(f"{model}: modelo indisponível (404)")
+                        note_model_failure(model, 404)
                         logger.warning("CRIZA Gemini model %s unavailable (404)", model)
+                        if not discovered:
+                            discovered = True
+                            for extra in await self._discover_gemini_models(client):
+                                if extra not in candidates:
+                                    candidates.append(extra)
+                        continue
+                    if response.status_code == 429:
+                        failures.append(f"{model}: quota/limite (429)")
+                        note_model_failure(model, 429)
+                        logger.warning("CRIZA Gemini quota exhausted for %s (429)", model)
                         continue
                     if response.status_code >= 400:
-                        logger.error("CRIZA Gemini HTTP %s: %s", response.status_code, response.text)
+                        failures.append(f"{model}: HTTP {response.status_code}")
+                        note_model_failure(model)
+                        logger.error(
+                            "CRIZA Gemini HTTP %s: %s", response.status_code, response.text[:300]
+                        )
                         continue
                     data = response.json()
                     for candidate in data.get("candidates") or []:
                         for part in candidate.get("content", {}).get("parts", []):
                             text = str(part.get("text", "")).strip()
                             if text:
+                                self._gemini_model_cache = model
+                                self.last_success_model = model
+                                self.last_error = None
+                                note_model_success(model)
                                 return text
-                    logger.warning("CRIZA Gemini model %s returned no text (finishReason=%s)", model, (data.get("candidates") or [{}])[0].get("finishReason"))
+                    failures.append(f"{model}: resposta vazia")
+                    logger.warning(
+                        "CRIZA Gemini model %s returned no text (finishReason=%s)",
+                        model,
+                        (data.get("candidates") or [{}])[0].get("finishReason"),
+                    )
                 except httpx.HTTPError as error:
+                    failures.append(f"{model}: {type(error).__name__}")
                     logger.error("CRIZA Gemini network error: %s", error)
 
+        self._record_failure(failures)
+        detail = describe_llm_failure(GeminiUnavailableError("; ".join(failures[-6:])))
+        logger.error("CRIZA Gemini indisponível. Tentados: %s | %s", candidates, failures)
+        if raise_on_failure:
+            raise GeminiUnavailableError(detail)
         return self._generate_dynamic_fallback(message, agent_name)
 
     async def generate_with_image(self, prompt: str, image_base64: str, mime_type: str, system_instruction: str) -> str:
@@ -130,23 +246,21 @@ class ModelGateway:
         }
 
         async with httpx.AsyncClient(timeout=60.0) as client:
-            configured = settings.gemini_model or "gemini-2.5-flash"
-            for model in dict.fromkeys([configured]):
+            candidates = gemini_model_chain(settings.gemini_model)
+            for model in list(candidates):
                 url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
                 try:
                     response = await client.post(url, params={"key": settings.gemini_api_key}, json=payload)
-                    if response.status_code == 404:
-                        logger.warning("CRIZA vision model %s unavailable (404); discovering active Flash model", model)
-                        discovered = await self._discover_gemini_model(client)
-                        url = f"https://generativelanguage.googleapis.com/v1beta/models/{discovered}:generateContent"
-                        response = await client.post(url, params={"key": settings.gemini_api_key}, json=payload)
+                    if response.status_code in {404, 429, 500, 502, 503, 504}:
+                        logger.warning("CRIZA vision model %s unavailable (%s)", model, response.status_code)
+                        continue
                     if response.status_code >= 400:
                         logger.error("CRIZA Gemini vision HTTP %s: %s", response.status_code, response.text)
                         return "Não consegui analisar a imagem neste momento. Tente novamente mais tarde."
                     data = response.json()
-                    candidates = data.get("candidates") or []
-                    if candidates:
-                        parts = candidates[0].get("content", {}).get("parts", [])
+                    response_candidates = data.get("candidates") or []
+                    if response_candidates:
+                        parts = response_candidates[0].get("content", {}).get("parts", [])
                         if parts:
                             text = str(parts[0].get("text", "")).strip()
                             if text:
@@ -201,8 +315,18 @@ class ModelGateway:
     async def health_check(self) -> dict:
         provider = self._resolve_provider()
         if provider == "gemini":
-            return {"provider": "gemini", "status": "configured" if settings.gemini_api_key else "fallback", "model": settings.gemini_model,
-                    "configure": "GEMINI_API_KEY" if not settings.gemini_api_key else None}
+            status = "configured" if settings.gemini_api_key else "fallback"
+            if settings.gemini_api_key and self.last_error:
+                status = "degraded"
+            return {
+                "provider": "gemini",
+                "status": status,
+                "model": settings.gemini_model,
+                "model_chain": gemini_model_chain(settings.gemini_model),
+                "last_success_model": self.last_success_model,
+                "last_error": self.last_error,
+                "configure": "GEMINI_API_KEY" if not settings.gemini_api_key else None,
+            }
         if provider == "groq":
             return {"provider": "groq", "status": "configured" if settings.groq_api_key else "fallback", "model": settings.groq_model,
                     "configure": "GROQ_API_KEY" if not settings.groq_api_key else None}

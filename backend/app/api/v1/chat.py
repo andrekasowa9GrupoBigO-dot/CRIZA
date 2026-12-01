@@ -4,6 +4,7 @@ from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 
 from app.schemas.chat import ChatMessageRequest, ChatMessageResponse, ChatMessageMetadata
 from app.agents.graphs.master_graph import master_graph
+from app.core.llm import GeminiUnavailableError
 
 router = APIRouter(prefix="/api/chat", tags=["chat"])
 conversation_memory: dict[str, list[dict]] = {}
@@ -18,11 +19,14 @@ async def chat_message(payload: ChatMessageRequest):
             merged_history.append({"role": item["role"], "content": str(item["content"])})
     print("Merged history:", merged_history)
 
-    result = await master_graph.ainvoke({
-        "conversation_id": payload.conversation_id,
-        "message": payload.message,
-        "history": merged_history[-10:],
-    })
+    try:
+        result = await master_graph.ainvoke({
+            "conversation_id": payload.conversation_id,
+            "message": payload.message,
+            "history": merged_history[-10:],
+        })
+    except GeminiUnavailableError as error:
+        raise HTTPException(status_code=503, detail=str(error)) from error
 
     conversation_memory.setdefault(payload.conversation_id, []).append({"role": "user", "content": payload.message})
     conversation_memory[payload.conversation_id].append({"role": "assistant", "content": result["reply"]})
@@ -117,12 +121,15 @@ async def chat_vision(
         system_instruction=system_instruction,
     )
 
-    result = await master_graph.ainvoke({
-        "conversation_id": conversation_id,
-        "message": f"[Análise multimodal solicitada] {message.strip()}\n{reply}",
-        "history": history,
-        "force_anatomy": True,
-    })
+    try:
+        result = await master_graph.ainvoke({
+            "conversation_id": conversation_id,
+            "message": f"[Análise multimodal solicitada] {message.strip()}\n{reply}",
+            "history": history,
+            "force_anatomy": True,
+        })
+    except GeminiUnavailableError as error:
+        raise HTTPException(status_code=503, detail=str(error)) from error
 
     conversation_memory.setdefault(conversation_id, []).append({"role": "user", "content": message.strip()})
     conversation_memory[conversation_id].append({"role": "assistant", "content": reply})

@@ -4,7 +4,7 @@ import { getCurrentStoredUser } from './api/authService.js';
 const DEFAULT_TIMEOUT_MS = 120000;
 
 function networkErrorMessage() {
-  return `Não foi possível contactar o servidor CRIZA em ${API_BASE_URL}. Confirme que o backend FastAPI está em execução (porta 8000) e que o Ollama está activo.`;
+  return `Não foi possível contactar o servidor CRIZA em ${API_BASE_URL}. Confirme que o backend FastAPI está em execução (porta 8000) e que o modelo de IA está configurado.`;
 }
 
 function withStudentProfile(context) {
@@ -63,7 +63,7 @@ export async function askMultiAgent({
   } catch (error) {
     if (error?.name === 'AbortError') {
       throw new Error(
-        `O pedido ao Coordenador Clínico excedeu o tempo limite (${Math.round(timeoutMs / 1000)}s). Tente novamente ou verifique se o Ollama está a responder.`,
+        `O pedido ao Coordenador Clínico excedeu o tempo limite (${Math.round(timeoutMs / 1000)}s). Tente novamente ou verifique a quota/estado do modelo Gemini.`,
       );
     }
     if (error instanceof TypeError) {

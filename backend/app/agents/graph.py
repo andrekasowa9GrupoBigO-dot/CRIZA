@@ -11,7 +11,7 @@ from langgraph.graph import END, StateGraph
 from app.agents.master import master_plan_node, master_synthesize_node
 from app.agents.specialists import SPECIALIST_REGISTRY
 from app.agents.state import MultiAgentState
-from app.core.llm import get_llm
+from app.core.llm import describe_llm_failure, extract_text_content, get_llm
 
 CONVERSATIONAL_PERSONALITY = (
     "És o CRIZA AI: um assistente de estudo médico inteligente, amigável e próximo. "
@@ -41,13 +41,12 @@ async def _conversational_reply(state: MultiAgentState) -> dict[str, Any]:
         response = await llm.ainvoke(
             [("system", CONVERSATIONAL_PERSONALITY), ("human", human_message)]
         )
-        content = getattr(response, "content", "")
-        reply = content if isinstance(content, str) else str(content)
+        reply = extract_text_content(response)
     except Exception as error:
-        llm_error = type(error).__name__
+        llm_error = describe_llm_failure(error)
         reply = (
             "Olá! Sou o CRIZA AI e estou aqui para ajudar-te a estudar Medicina. "
-            "O que queres explorar hoje?"
+            f"{llm_error}"
         )
 
     return {

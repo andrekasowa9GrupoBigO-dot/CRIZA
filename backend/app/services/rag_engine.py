@@ -13,6 +13,7 @@ from app.core.config import settings
 
 
 KNOWLEDGE_DIR = Path(__file__).resolve().parents[2] / "storage" / "knowledge"
+DEFAULT_GEMINI_EMBED_MODEL = "gemini-embedding-001"
 KNOWLEDGE_DIR.mkdir(parents=True, exist_ok=True)
 DOCUMENTS_FILE = KNOWLEDGE_DIR / "documents.json"
 
@@ -78,16 +79,33 @@ def extract_text(filename: str, content: bytes, mime_type: str | None = None) ->
 async def generate_embedding(text: str) -> list[float] | None:
     if not settings.gemini_api_key:
         return None
-    url = "https://generativelanguage.googleapis.com/v1beta/models/text-embedding-004:embedContent"
-    payload = {"model": "models/text-embedding-004", "content": {"parts": [{"text": text[:4000]}]}}
+    configured = (settings.gemini_embed_model or DEFAULT_GEMINI_EMBED_MODEL).strip()
+    candidates = list(dict.fromkeys([configured, DEFAULT_GEMINI_EMBED_MODEL, "gemini-embedding-2"]))
     try:
         async with httpx.AsyncClient(timeout=20.0) as client:
-            response = await client.post(url, params={"key": settings.gemini_api_key}, json=payload)
-            response.raise_for_status()
-            values = response.json().get("embedding", {}).get("values")
-            return values if isinstance(values, list) else None
+            for model in candidates:
+                url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:embedContent"
+                payload = {
+                    "model": f"models/{model}",
+                    "content": {"parts": [{"text": text[:4000]}]},
+                    "outputDimensionality": 768,
+                }
+                try:
+                    response = await client.post(
+                        url, params={"key": settings.gemini_api_key}, json=payload
+                    )
+                except httpx.HTTPError:
+                    continue
+                # 404 = modelo retirado; 429/5xx = indisponível agora.
+                if response.status_code in {404, 429, 500, 502, 503, 504}:
+                    continue
+                response.raise_for_status()
+                values = response.json().get("embedding", {}).get("values")
+                if isinstance(values, list):
+                    return values
     except Exception:
         return None
+    return None
 
 
 def term_embedding(text: str, size: int = 768) -> list[float]:

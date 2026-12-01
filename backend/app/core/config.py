@@ -4,6 +4,14 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 ENV_FILE = BACKEND_DIR / ".env"
 
+# Modelos de contingência usados quando o modelo principal está retirado (404)
+# ou sem quota (429). Lista separada por vírgulas; pode ser sobreposta com
+# GEMINI_MODEL_FALLBACKS no .env.
+DEFAULT_GEMINI_FALLBACKS = (
+    "gemini-3.1-flash-lite-preview,gemini-3.1-flash-lite,"
+    "gemini-3.8-flash,gemini-3.5-flash"
+)
+
 
 class Settings(BaseSettings):
     app_name: str = "CRIZA"
@@ -11,9 +19,12 @@ class Settings(BaseSettings):
     environment: str = "development"
 
     ai_provider: str = "auto"
-    ai_model: str = "gemini-2.5-flash"
+    ai_model: str = "gemini-flash-latest"
     gemini_api_key: str | None = None
-    gemini_model: str = "gemini-3.5-flash"
+    gemini_model: str = "gemini-flash-latest"
+    gemini_model_fallbacks: str = DEFAULT_GEMINI_FALLBACKS
+    gemini_total_timeout: float = 60.0
+    gemini_embed_model: str = "gemini-embedding-001"
     gemini_max_output_tokens: int = 2048
     gemini_thinking_budget: int = 512
     openai_api_key: str | None = None
