@@ -32,8 +32,34 @@ export function saveSolvedCase(record) {
       completedAt: String(record.completedAt || new Date().toISOString()),
     });
     localStorage.setItem(STORAGE_KEY, JSON.stringify(existing.slice(0, 60)));
+    window.dispatchEvent(new CustomEvent('criza:clinical-progress'));
   } catch (_) {
     /* localStorage indisponível */
+  }
+}
+
+export function syncSolvedCasesFromPerformance(evaluations = []) {
+  if (!Array.isArray(evaluations) || !evaluations.length) return;
+  try {
+    const map = new Map(listSolvedCases().map((item) => [item.id, item]));
+    for (const item of evaluations) {
+      if (!item?.caseId) continue;
+      const prev = map.get(item.caseId);
+      const nextScore = Math.max(prev?.score || 0, Math.round(Number(item.overallScore) || 0));
+      map.set(item.caseId, {
+        id: String(item.caseId),
+        title: String(item.title || prev?.title || 'Caso clínico'),
+        specialty: String(item.specialty || prev?.specialty || ''),
+        difficulty: String(item.difficulty || prev?.difficulty || ''),
+        score: nextScore,
+        completedAt: String(item.completedAt || prev?.completedAt || new Date().toISOString()),
+      });
+    }
+    const merged = [...map.values()].sort((a, b) => new Date(b.completedAt) - new Date(a.completedAt)).slice(0, 60);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
+    window.dispatchEvent(new CustomEvent('criza:clinical-progress'));
+  } catch (_) {
+    /* ignore */
   }
 }
 

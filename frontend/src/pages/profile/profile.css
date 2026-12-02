@@ -884,9 +884,58 @@
 }
 
 @media (max-width: 640px) {
+  .prf-header {
+    padding: 1.05rem;
+    gap: 1rem;
+  }
+
   .prf-header__identity {
     flex-direction: column;
     align-items: flex-start;
+    flex: 1 1 100%;
+    gap: 1rem;
+  }
+
+  .prf-header__actions {
+    width: 100%;
+  }
+
+  .prf-header__actions > .prf-btn {
+    flex: 1 1 150px;
+    min-height: 44px;
+    justify-content: center;
+  }
+
+  .prf-avatar-btn {
+    min-height: 36px;
+    padding: 0.35rem 0.65rem;
+  }
+
+  .prf-accounts-list {
+    grid-template-columns: 1fr;
+  }
+
+  .prf-inline-add {
+    flex-wrap: wrap;
+  }
+
+  .prf-inline-add input {
+    min-width: 0;
+    flex: 1 1 180px;
+    min-height: 42px;
+  }
+
+  .prf-inline-add button {
+    min-height: 42px;
+  }
+
+  .prf-modal {
+    padding: 0.65rem;
+  }
+
+  .prf-modal__dialog {
+    max-height: 88dvh;
+    padding: 1.05rem;
   }
 
   .prf-modal__grid-2,
@@ -898,5 +947,30 @@
   .prf-matrix__row {
     flex-direction: column;
     align-items: flex-start;
+  }
+
+  .prf-matrix__levels {
+    flex-wrap: wrap;
+    width: 100%;
+  }
+
+  .prf-matrix__levels span {
+    min-height: 34px;
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .prf-modal__footer {
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 480px) {
+  .prf-inline-add button,
+  .prf-header__actions > .prf-btn,
+  .prf-modal__footer > .prf-btn {
+    width: 100%;
+    min-height: 44px;
+    justify-content: center;
   }
 }

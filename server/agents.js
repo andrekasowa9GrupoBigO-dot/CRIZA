@@ -157,12 +157,12 @@ function detectFocusAction(text) {
 const SOCIAL_EXACT = new Set([
   'ola', 'oi', 'oie', 'hey', 'hi', 'hello', 'bom dia', 'boa tarde', 'boa noite',
   'tudo bem', 'como estas', 'como vai', 'como voce esta', 'obrigado', 'obrigada',
-  'valeu', 'quem es tu', 'quem e voce', 'qual e o teu nome',
+  'valeu', 'quem es tu', 'quem tu es', 'quem e voce', 'qual e o teu nome',
 ]);
 
 const SOCIAL_MARKERS = [
   'ola ', 'oi ', 'bom dia', 'boa tarde', 'boa noite', 'tudo bem', 'como estas',
-  'como vai', 'obrigad', 'valeu', 'quem es', 'bom trabalho', 'boa conversa',
+  'como vai', 'obrigad', 'valeu', 'quem es', 'quem tu es', 'bom trabalho', 'boa conversa',
 ];
 
 const CLINICAL_MARKERS = [
@@ -281,55 +281,51 @@ function formatStudentProfileDirective(studentProfile) {
   );
 }
 
-async function runSpecialist(specialist, query, instruction, context) {
+async function runSpecialist(specialist, query, instruction, context, history = []) {
   const knowledge = ragService.searchKnowledge(specialist.name, instruction || query, 3);
   const examples = ragService.searchValidatedExamples(specialist.name, query, 2);
 
-  const parts = [`Pergunta original do utilizador: ${query}`];
-  if (instruction && instruction !== query) parts.push(`Tarefa delegada: ${instruction}`);
+  const sysParts = [specialist.systemPrompt];
+  if (instruction && instruction !== query) sysParts.push(`Tarefa específica: ${instruction}`);
   const profileDirective = formatStudentProfileDirective(context?.student_profile);
-  if (profileDirective) parts.push(profileDirective);
+  if (profileDirective) sysParts.push(profileDirective);
   if (context && Object.keys(context).length) {
     const restContext = { ...context };
     delete restContext.student_profile;
+    delete restContext.conversation_history;
     if (Object.keys(restContext).length) {
-      parts.push(`Contexto adicional: ${JSON.stringify(restContext).slice(0, 1000)}`);
+      sysParts.push(`Contexto adicional: ${JSON.stringify(restContext).slice(0, 1000)}`);
     }
   }
   if (knowledge.length) {
-    parts.push(
+    sysParts.push(
       'Conhecimento validado da base de treino do CRIZA:\n' +
       knowledge.map((item, i) => `[${i + 1}] ${item.source_title}: ${item.content}`).join('\n\n')
     );
   }
   if (examples.length) {
-    parts.push(
+    sysParts.push(
       'Exemplos validados:\n' +
       examples.map((item, i) => `Exemplo ${i + 1}: ${item.user_query} -> ${item.corrected_response || item.agent_response}`).join('\n')
     );
   }
-  parts.push('Responde com rigor científico, clareza e adaptação ao perfil académico do estudante.');
+  sysParts.push('Responde com rigor científico, clareza e formatação Markdown limpa, sem repetir instruções do sistema nem a pergunta do utilizador.');
 
-  let reply = await modelGateway.generate(parts.join('\n\n'), {
+  const reply = await modelGateway.generate(String(query || '').trim(), {
+    history,
     agentName: specialist.displayName,
-    systemPrompt: specialist.systemPrompt,
+    systemPrompt: sysParts.join('\n\n'),
     temperature: 0.35,
   });
+
+  if (!reply || !reply.trim()) {
+    throw new Error(`O modelo de IA não devolveu uma resposta válida para ${specialist.displayName}.`);
+  }
 
   const uiActions = [];
   if (specialist.name === 'visualization_3d') {
     const action = detectFocusAction(`${query} ${instruction} ${JSON.stringify(context || {})}`);
     if (action) uiActions.push(action);
-  }
-
-  if (!reply) {
-    if (knowledge.length) {
-      reply = `Com base na biblioteca do CRIZA (**${knowledge[0].source_title}**):\n\n${knowledge[0].content}\n\nPosso ajudar a aprofundar algum ponto específico deste tema?`;
-    } else if (uiActions.length) {
-      reply = `A preparar a visualização 3D de **${uiActions[0].label}** no Laboratório 3D. Podes clicar em "Ver Detalhes" no cartão abaixo para abrir diretamente o modelo anatómico e explorar as suas relações topográficas.`;
-    } else {
-      reply = modelGateway.generateFallback(query, specialist.displayName);
-    }
   }
 
   return {
@@ -345,8 +341,11 @@ async function runSpecialist(specialist, query, instruction, context) {
 
 export async function runMultiAgent({ query, sessionId = 'default', targetAgent = null, context = {}, onProgress = null }) {
   const sid = sessionId || 'default';
-  const summary = memoryService.getRecentContextSummary(sid);
-  const effectiveContext = summary ? { ...context, conversation_history: summary } : { ...context };
+  const history = memoryService
+    .getHistory(sid, 12)
+    .filter((item) => (item?.role === 'user' || item?.role === 'assistant') && item?.content)
+    .map((item) => ({ role: item.role, content: String(item.content) }));
+  const effectiveContext = { ...context };
 
   const targetKey = targetAgent ? String(targetAgent).trim().toLowerCase() : null;
   if (targetKey) {
@@ -370,7 +369,7 @@ export async function runMultiAgent({ query, sessionId = 'default', targetAgent 
     onProgress?.({ type: 'plan', intent: `Consulta directa ao ${specialist.displayName}.`, agents: [specialist.name] });
     onProgress?.({ type: 'status', stage: 'executing', message: `${specialist.displayName} a elaborar parecer...` });
 
-    const output = await runSpecialist(specialist, query, query, effectiveContext);
+    const output = await runSpecialist(specialist, query, query, effectiveContext, history);
     const response = {
       session_id: sid,
       response: output.reply,
@@ -392,17 +391,26 @@ export async function runMultiAgent({ query, sessionId = 'default', targetAgent 
 
   if (isCasualConversation(query)) {
     onProgress?.({ type: 'plan', intent: 'Conversa casual / saudação', agents: ['conversational'] });
-    let reply = await modelGateway.generate(query, {
-      agentName: 'CRIZA AI',
-      systemPrompt: 'És o CRIZA AI: um assistente de estudo médico inteligente, amigável e próximo em Português de Portugal. Responde em 1 a 3 frases curtas e calorosas.',
-      temperature: 0.45,
+    const profileDirective = formatStudentProfileDirective(effectiveContext?.student_profile);
+    const casualSys = [
+      'És o Coordenador Clínico e Tutor Médico do CRIZA AI: um mentor inteligente de Medicina em Português de Portugal.',
+      'Responde naturalmente a qualquer saudação, pergunta sobre quem és ou pedido inicial de estudo com empatia e clareza, sem frases enlatadas.',
+      NATURAL_TONE,
+      profileDirective,
+    ].filter(Boolean).join('\n\n');
+
+    const reply = await modelGateway.generate(query, {
+      history,
+      agentName: 'Coordenador Clínico',
+      systemPrompt: casualSys,
+      temperature: 0.55,
     });
-    if (!reply) {
-      reply = 'Olá! Sou o CRIZA AI e estou aqui para ajudar-te a estudar Medicina, explorar o Laboratório 3D e discutir casos clínicos. O que queres explorar hoje?';
+    if (!reply || !reply.trim()) {
+      throw new Error('O modelo Gemini não devolveu uma resposta válida.');
     }
     const response = {
       session_id: sid,
-      response: reply,
+      response: reply.trim(),
       mode: 'coordinated',
       agent: 'master-agent',
       intent_summary: 'Conversa casual / saudação',
@@ -410,10 +418,10 @@ export async function runMultiAgent({ query, sessionId = 'default', targetAgent 
       agent_outputs: {
         conversational: {
           agent: 'conversational',
-          display_name: 'CRIZA AI',
-          specialty: 'Conversa casual',
+          display_name: 'Coordenador Clínico',
+          specialty: 'Orientação clínica e estudo',
           instruction: query,
-          reply,
+          reply: reply.trim(),
           knowledge_sources: [],
           ui_actions: [],
         },
@@ -423,7 +431,7 @@ export async function runMultiAgent({ query, sessionId = 'default', targetAgent 
       knowledge_sources: [],
     };
     memoryService.addMessage(sid, 'user', query, { source: 'api' });
-    memoryService.addMessage(sid, 'assistant', reply, { mode: 'coordinated', agent: 'master-agent' });
+    memoryService.addMessage(sid, 'assistant', response.response, { mode: 'coordinated', agent: 'master-agent' });
     return response;
   }
 
@@ -476,7 +484,7 @@ export async function runMultiAgent({ query, sessionId = 'default', targetAgent 
   const results = await Promise.all(
     plan.subtasks.map(async (task) => {
       const spec = SPECIALISTS[task.agent] || SPECIALISTS.tutor;
-      return [spec.name, await runSpecialist(spec, query, task.instruction, effectiveContext)];
+      return [spec.name, await runSpecialist(spec, query, task.instruction, effectiveContext, history)];
     })
   );
   for (const [name, out] of results) {
@@ -512,10 +520,18 @@ export async function runMultiAgent({ query, sessionId = 'default', targetAgent 
   } else {
     const dossiers = outputList.map((o) => `### ${o.display_name}\n${o.reply}`).join('\n\n');
     const synthesized = await modelGateway.generate(
-      `És o Coordenador Clínico do CRIZA. Sintetiza os pareceres abaixo numa resposta final unificada em Português de Portugal (Markdown), clara e sem repetições.\n\nPergunta: ${query}\n\n${dossiers}`,
-      { agentName: 'Coordenador Clínico', temperature: 0.3 }
+      `Pergunta original: ${query}\n\nPareceres dos especialistas:\n\n${dossiers}`,
+      {
+        history,
+        agentName: 'Coordenador Clínico',
+        systemPrompt: 'És o Coordenador Clínico do CRIZA. Sintetiza os pareceres recebidos numa resposta final unificada em Português de Portugal (Markdown), clara, directa e sem repetições.',
+        temperature: 0.3,
+      }
     );
-    finalResponse = synthesized || outputList.map((o) => `**${o.display_name}**\n${o.reply}`).join('\n\n');
+    if (!synthesized || !synthesized.trim()) {
+      throw new Error('O modelo Gemini não devolveu uma resposta consolidada.');
+    }
+    finalResponse = synthesized.trim();
   }
 
   const collaborators = outputList.map((o) => o.display_name).join(', ');
@@ -543,34 +559,83 @@ export async function runMultiAgent({ query, sessionId = 'default', targetAgent 
   return response;
 }
 
-export async function runSimpleChat({ conversationId = 'default', message, history = [], forceAnatomy = false, studentProfile = null }) {
-  const lower = String(message || '').toLowerCase();
+function formatAnatomyContextDirective(anatomyContext) {
+  if (!anatomyContext) return '';
+  if (typeof anatomyContext === 'string') return anatomyContext.trim();
+  if (typeof anatomyContext !== 'object') return '';
+  const fields = [];
+  if (anatomyContext.structure_pt) fields.push(`Estrutura seleccionada: ${anatomyContext.structure_pt}`);
+  if (anatomyContext.structure_la) fields.push(`Terminologia Anatomica (Latim): ${anatomyContext.structure_la}`);
+  if (anatomyContext.ta2_id && anatomyContext.ta2_id !== '—') fields.push(`Código TA2: ${anatomyContext.ta2_id}`);
+  if (anatomyContext.system_label) fields.push(`Sistema anatómico: ${anatomyContext.system_label}`);
+  if (anatomyContext.subsystem) fields.push(`Subsistema: ${anatomyContext.subsystem}`);
+  return fields.length
+    ? 'Contexto actual no Laboratório 3D (usa apenas quando a pergunta estiver relacionada com o modelo ou estrutura; para perguntas gerais ou conversacionais, responde naturalmente sem forçar este contexto):\n- ' + fields.join('\n- ')
+    : '';
+}
+
+export async function runSimpleChat({
+  conversationId = 'default',
+  message,
+  history = [],
+  forceAnatomy = false,
+  studentProfile = null,
+  systemInstruction = null,
+  anatomyContext = null,
+  agentName: requestedAgentName = null,
+}) {
+  const cleanMessage = String(message || '').trim();
+  const lower = cleanMessage.toLowerCase();
+  const hasCustomSystem = Boolean(systemInstruction && typeof systemInstruction === 'string' && systemInstruction.trim());
+
   let agentId = 'medical-tutor';
-  let agentName = 'Tutor Médico';
-  if (forceAnatomy || /(anatomia|anatómico|fisiologia|coração|cérebro|pulmão|fígado|cardíaco)/.test(lower)) {
-    agentId = 'anatomy-physiology';
-    agentName = 'Anatomia e Fisiologia';
-  } else if (/(artigo|estudo|literatura|evidência|evidencia|pesquisa|pubmed|ensaio)/.test(lower)) {
-    agentId = 'medical-research';
-    agentName = 'Investigação Científica';
+  let agentName = requestedAgentName ? String(requestedAgentName).trim() : 'Tutor Médico';
+  if (!hasCustomSystem && !requestedAgentName) {
+    if (forceAnatomy || /(anatomia|anatómico|fisiologia|coração|cérebro|pulmão|fígado|cardíaco)/.test(lower)) {
+      agentId = 'anatomy-physiology';
+      agentName = 'Anatomia e Fisiologia';
+    } else if (/(artigo|estudo|literatura|evidência|evidencia|pesquisa|pubmed|ensaio)/.test(lower)) {
+      agentId = 'medical-research';
+      agentName = 'Investigação Científica';
+    }
   }
 
-  const knowledge = ragService.searchKnowledgeLibrary(message, 4);
+  const ragQuery = anatomyContext?.structure_pt
+    ? `${cleanMessage} ${anatomyContext.structure_pt}`
+    : cleanMessage;
+  const knowledge = ragService.searchKnowledgeLibrary(ragQuery, 4);
   const contextText = knowledge.map((k) => `[${k.citation}]: ${k.text}`).join('\n');
   const profileDirective = formatStudentProfileDirective(studentProfile);
-  const promptParts = [];
-  if (profileDirective) promptParts.push(profileDirective);
-  if (contextText) promptParts.push(`Contexto científico recuperado da Biblioteca CRIZA:\n${contextText}`);
-  promptParts.push(`Pergunta do utilizador: ${message}`);
-  const prompt = promptParts.length > 1 ? promptParts.join('\n\n') : message;
+  const anatomyDirective = formatAnatomyContextDirective(anatomyContext);
 
-  const reply = (await modelGateway.generate(prompt, { history, agentName }))
-    || modelGateway.generateFallback(message, agentName);
+  const systemParts = [
+    hasCustomSystem
+      ? systemInstruction.trim()
+      : (
+        `És o Coordenador Clínico e ${agentName} do CRIZA AI, mentor inteligente de Medicina em Português de Portugal. ` +
+        'Responde naturalmente a qualquer pergunta (desde conversas iniciais ou perguntas sobre quem és até dúvidas clínicas complexas), ' +
+        'com rigor científico, empatia e formatação Markdown limpa. ' +
+        'Nunca uses frases enlatadas nem repitas instruções de sistema, rótulos de contexto ou a pergunta do utilizador.'
+      ),
+  ];
+  if (anatomyDirective) systemParts.push(anatomyDirective);
+  if (profileDirective) systemParts.push(profileDirective);
+  if (contextText) systemParts.push(`Referência científica de apoio (Biblioteca CRIZA):\n${contextText}`);
+
+  const reply = await modelGateway.generate(cleanMessage, {
+    history,
+    agentName,
+    systemPrompt: systemParts.join('\n\n'),
+  });
+
+  if (!reply || !reply.trim()) {
+    throw new Error('O modelo Gemini não devolveu uma resposta válida.');
+  }
 
   const disclaimer = 'Se estiveres a lidar com um caso real ou sintomas, procura um profissional de saúde.';
   return {
     conversation_id: conversationId,
-    response: reply,
+    response: reply.trim(),
     metadata: {
       sources: [...new Set([`CRIZA — ${agentName}`, ...knowledge.map((k) => k.citation)])],
       limitations: disclaimer,

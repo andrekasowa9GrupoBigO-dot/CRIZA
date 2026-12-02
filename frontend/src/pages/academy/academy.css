@@ -533,7 +533,7 @@
 }
 @media (max-width: 760px) {
   .academy-tracks { grid-template-columns: 1fr; }
-  .academy-flashcard { height: 300px; }
+  .academy-flashcard { height: auto; min-height: 240px; }
 }
 @media (max-width: 620px) {
   .academy-stats { width: 100%; }
@@ -542,8 +542,11 @@
   .academy-inline { flex-direction: column; }
   .academy-inline .academy-btn { width: 100%; }
   .academy-flashcards__count { margin-left: 0; }
-  .academy-tabs { width: 100%; border-radius: 14px; }
-  .academy-tab { flex: 1; }
+  .academy-tabs { width: 100%; border-radius: 14px; overflow-x: auto; scrollbar-width: none; }
+  .academy-tab { flex: 1; white-space: nowrap; font-size: 0.74rem; padding: 0.45rem 0.6rem; }
+  .academy-hero__visual { display: none; }
+  .criza-academy .academy-hero { min-height: auto; padding: 1.15rem; }
+  .criza-academy .academy-modal__dialog { max-height: 88dvh; overflow-y: auto; }
 }
 
 /* Acabamento premium */

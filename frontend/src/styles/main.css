@@ -15,15 +15,18 @@
 html,
 body,
 #app {
+  width: 100%;
   min-width: 320px;
   min-height: 100%;
   margin: 0;
+  overflow-x: clip;
 }
 
 body {
   background: var(--bg-primary);
   color: var(--text-primary);
   min-height: 100vh;
+  min-height: 100dvh;
 }
 
 button,

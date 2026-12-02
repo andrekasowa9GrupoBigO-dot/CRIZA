@@ -3,11 +3,13 @@ import { API_BASE_URL } from '../../config/env.js';
 import { conversationStore } from '../../stores/conversation/conversationStore.js';
 import { getCurrentStoredUser } from './authService.js';
 
-export function sendChatMessage(message, conversationId = 'default', historyOverride = null, timeoutMs = undefined) {
-  const history = historyOverride || conversationStore.getState().messages.slice(-10).map((item) => ({
-    role: item.role,
-    content: item.content,
-  })).filter((item) => item.content);
+export function sendChatMessage(message, conversationId = 'default', historyOverride = null, timeoutMs = undefined, extraOptions = null) {
+  const history = Array.isArray(historyOverride)
+    ? historyOverride
+    : conversationStore.getState().messages.slice(-10).map((item) => ({
+      role: item.role,
+      content: item.content,
+    })).filter((item) => item.content);
 
   const studentProfile = getCurrentStoredUser()?.onboarding?.structuredProfile || null;
 
@@ -18,6 +20,9 @@ export function sendChatMessage(message, conversationId = 'default', historyOver
       message,
       history,
       ...(studentProfile ? { student_profile: studentProfile } : {}),
+      ...(extraOptions?.systemInstruction ? { system_instruction: extraOptions.systemInstruction } : {}),
+      ...(extraOptions?.anatomyContext ? { anatomy_context: extraOptions.anatomyContext } : {}),
+      ...(extraOptions?.agentName ? { agent_name: extraOptions.agentName } : {}),
     }),
     timeoutMs,
   });

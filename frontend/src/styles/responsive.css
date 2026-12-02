@@ -17,9 +17,6 @@
 }
 
 @media (max-width: 1023px) {
-  .lab-studio {
-    grid-template-columns: 220px minmax(360px, 1fr);
-  }
   .clinical-inspector {
     position: absolute;
     right: 12px;
@@ -32,57 +29,25 @@
     transform: translateX(calc(100% + 24px));
     pointer-events: none;
   }
-  .voice-hud-shell,
-  .voice-hud {
-    min-height: 580px;
-  }
 }
 
 @media (max-width: 767px) {
-  .lab-studio {
-    position: relative;
+  .metric-grid,
+  .dashboard-grid,
+  .assistant-grid,
+  .library-results,
+  .agent-grid {
     grid-template-columns: 1fr;
-    min-height: calc(100vh - 72px);
-  }
-  .structure-panel {
-    height: 180px;
-    overflow: hidden;
-    padding: 14px;
-  }
-  .structure-panel h1 {
-    font-size: 14px;
-  }
-  .module-meta {
-    display: none;
-  }
-  .structure-accordion {
-    grid-template-columns: repeat(4, 1fr);
-    overflow: hidden;
-  }
-  .structure-row {
-    grid-template-columns: 1fr;
-    text-align: center;
-  }
-  .structure-row small,
-  .structure-row em,
-  .structure-index {
-    display: none;
-  }
-  .anatomy-stage {
-    min-height: 520px;
-  }
-  .clinical-inspector {
-    display: none;
   }
 
   .voice-page {
     width: 100%;
     margin: 0;
-    height: calc(100vh - 72px);
+    height: calc(100dvh - 60px - env(safe-area-inset-bottom, 0px));
   }
   .voice-hud-shell,
   .voice-hud {
-    min-height: 520px;
+    min-height: 0;
   }
   .hud-tl {
     left: 16px;

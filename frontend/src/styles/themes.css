@@ -1,6 +1,7 @@
 /* Semantic theme variables */
 :root,
 [data-theme='dark'] {
+  color-scheme: dark;
   --bg-primary: #101923;
   --bg-surface: #172B3A;
   --text-primary: #F4F7FA;
@@ -10,6 +11,7 @@
 }
 
 [data-theme='light'] {
+  color-scheme: light;
   --bg-primary: #F4F7FA;
   --bg-surface: #FFFFFF;
   --text-primary: #101923;

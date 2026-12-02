@@ -862,9 +862,14 @@
 
 @media (max-width: 620px) {
   .agents-grid { grid-template-columns: 1fr; }
-  .agents-search { flex-basis: 100%; }
+  .agents-search { flex-basis: 100%; min-width: 0; }
   .agents-global-train { width: 100%; }
   .inspector-footer { grid-template-columns: 1fr; }
+  .criza-agents .training-modal__dialog { max-height: 88dvh; }
+}
+
+@media (max-width: 380px) {
+  .holo-agent-card__actions { grid-template-columns: 1fr 1fr; }
 }
 
 @media (prefers-reduced-motion: reduce) {

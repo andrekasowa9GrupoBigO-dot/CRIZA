@@ -1,9 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { createRequire } from 'node:module';
-
-const require = createRequire(import.meta.url);
+import { PDFParse } from 'pdf-parse';
 
 const DATA_DIR = path.resolve(process.cwd(), 'data');
 const RAG_STORE_FILE = path.join(DATA_DIR, 'rag_store.json');
@@ -81,9 +79,13 @@ function chunkText(text, chunkSize = 800, overlap = 100) {
 }
 
 export async function extractPdfText(buffer) {
-  const pdfParse = require('pdf-parse/lib/pdf-parse.js');
-  const data = await pdfParse(buffer);
-  return String(data?.text || '').trim();
+  const parser = new PDFParse({ data: buffer });
+  try {
+    const data = await parser.getText();
+    return String(data?.text || '').trim();
+  } finally {
+    await parser.destroy();
+  }
 }
 
 class RAGService {

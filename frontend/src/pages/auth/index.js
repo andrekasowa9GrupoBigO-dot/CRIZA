@@ -7,24 +7,6 @@ const GOOGLE_ACCOUNTS = [
   { name: 'Dr. Miguel Santos', email: 'miguel.santos@gmail.com' },
 ];
 
-const FEATURE_CARDS = [
-  {
-    title: '12 Especialidades Médicas',
-    description: 'Apoio personalizado em anatomia, farmacologia, clínica e investigação.',
-    icon: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5.5v5a4.5 4.5 0 0 0 9 0v-5"/><path d="M6.5 3.5v2"/><path d="M11.5 3.5v2"/><path d="M9 15v1.5a4.5 4.5 0 0 0 9 0v-3"/><circle cx="18" cy="11.5" r="2"/></svg>`,
-  },
-  {
-    title: 'Laboratório Anatómico 3D',
-    description: 'Explore sistemas do corpo humano com montagem interactiva.',
-    icon: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8 19.8 7.3v9.4L12 21.2l-7.8-4.5V7.3L12 2.8Z"/><path d="M12 21.2V12"/><path d="M19.8 7.3 12 12 4.2 7.3"/></svg>`,
-  },
-  {
-    title: 'Estudo Adaptativo',
-    description: 'Onboarding inteligente e casos clínicos ajustados ao seu percurso.',
-    icon: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 12h3.8l2.2-5.5 3.6 11 2.4-5.5h5"/><circle cx="19.5" cy="12" r="1.4" fill="currentColor" stroke="none"/></svg>`,
-  },
-];
-
 export default function renderAuth(rootElement) {
   let mode = window.location.pathname === '/register' ? 'register' : 'login';
   let passwordVisible = false;
@@ -34,36 +16,24 @@ export default function renderAuth(rootElement) {
       <aside class="auth-showcase" aria-label="Apresentação CRIZA AI">
         <div class="auth-showcase__glow" aria-hidden="true"></div>
         <div class="auth-showcase__grid" aria-hidden="true"></div>
-        <svg class="auth-showcase__ecg" viewBox="0 0 900 140" preserveAspectRatio="none" aria-hidden="true">
-          <path d="M0 78 H210 L228 78 L242 52 L256 96 L274 22 L292 118 L308 78 L345 78 L360 66 L376 78 H570 L588 78 L602 58 L616 92 L632 30 L648 112 L664 78 L700 78 L715 67 L730 78 H900" />
-        </svg>
 
         <div class="auth-showcase__inner">
-          <div class="auth-showcase__body">
-            <h1 class="auth-showcase__headline">
-              A sua formação médica elevada a um <span>novo patamar.</span>
-            </h1>
-            <p class="auth-showcase__lead">
-              Estude com rigor clínico, explore o corpo humano em 3D e pratique decisões médicas num ambiente concebido para a sua evolução.
-            </p>
-
-            <div class="auth-features" role="list">
-              ${FEATURE_CARDS.map((card) => `
-                <article class="auth-feature-card" role="listitem">
-                  <div class="auth-feature-card__icon">${card.icon}</div>
-                  <div class="auth-feature-card__content">
-                    <h2>${card.title}</h2>
-                    <p>${card.description}</p>
-                  </div>
-                </article>
-              `).join('')}
+          <div class="auth-holo" aria-hidden="true">
+            <div class="auth-holo__ring auth-holo__ring--outer"></div>
+            <div class="auth-holo__ring auth-holo__ring--inner"></div>
+            <div class="auth-holo__core">
+              <img src="/criza-logo.png" alt="" />
             </div>
           </div>
 
-          <footer class="auth-showcase__footer">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v5.5c0 4.6 3 8.8 7 9.9 4-1.1 7-5.3 7-9.9V6l-7-3Z"/><path d="m9.5 12.2 1.8 1.8 3.4-3.6"/></svg>
-            <span>Ambiente seguro • Feito para estudantes e profissionais de saúde</span>
-          </footer>
+          <div class="auth-showcase__copy">
+            <h1 class="auth-showcase__headline" data-showcase-title>
+              Bem-vindo ao teu <span>espaço clínico.</span>
+            </h1>
+            <p class="auth-showcase__lead" data-showcase-subtitle>
+              Acede aos teus agentes médicos, casos clínicos e laboratório 3D.
+            </p>
+          </div>
         </div>
       </aside>
 
@@ -201,6 +171,8 @@ export default function renderAuth(rootElement) {
   const eyeOpenIcon = passwordToggle.querySelector('.icon-eye-open');
   const eyeClosedIcon = passwordToggle.querySelector('.icon-eye-closed');
   const tabsContainer = rootElement.querySelector('[data-auth-tabs]');
+  const showcaseTitle = rootElement.querySelector('[data-showcase-title]');
+  const showcaseSubtitle = rootElement.querySelector('[data-showcase-subtitle]');
   const cardTitle = rootElement.querySelector('[data-card-title]');
   const cardSubtitle = rootElement.querySelector('[data-card-subtitle]');
   const submit = rootElement.querySelector('[data-auth-submit]');
@@ -252,10 +224,20 @@ export default function renderAuth(rootElement) {
     nameInput.required = registration;
     passwordInput.autocomplete = registration ? 'new-password' : 'current-password';
     tabsContainer.classList.toggle('is-register', registration);
+    if (showcaseTitle) {
+      showcaseTitle.innerHTML = registration
+        ? 'Começa o teu <span>percurso clínico.</span>'
+        : 'Bem-vindo ao teu <span>espaço clínico.</span>';
+    }
+    if (showcaseSubtitle) {
+      showcaseSubtitle.textContent = registration
+        ? 'Personaliza os teus agentes médicos, casos clínicos e laboratório 3D.'
+        : 'Acede aos teus agentes médicos, casos clínicos e laboratório 3D.';
+    }
     cardTitle.textContent = registration ? 'Criar conta no CRIZA AI' : 'Bem-vindo de volta';
     cardSubtitle.textContent = registration
-      ? 'Configure o seu acesso para personalizar a sua experiência médica.'
-      : 'Aceda à sua conta para continuar os seus estudos e simulações clínicas.';
+      ? 'Configure o seu acesso para personalizar o seu estudo.'
+      : 'Aceda à sua conta para continuar os seus estudos.';
     submitLabel.textContent = registration ? 'Criar Conta' : 'Entrar';
     rootElement.querySelectorAll('[data-auth-tab]').forEach((button) => {
       const active = button.dataset.authTab === mode;

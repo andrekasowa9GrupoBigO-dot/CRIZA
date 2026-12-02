@@ -25,6 +25,10 @@ const icons = {
   integrations: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="19" cy="5" r="2"/><circle cx="19" cy="19" r="2"/><path d="M7 12h4l4-7h2M11 12l4 7h2"/></svg>',
   about: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 11v6M12 7.5h.01"/></svg>',
   user: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="9" r="4"/><path d="M4.5 21c0-4.3 3.2-7 7.5-7s7.5 2.7 7.5 7"/></svg>',
+  studyProfile: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/><path d="M9 10h6M9 7h6"/></svg>',
+  switchAccount: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>',
+  logout: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg>',
+  chevronUp: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg>',
 };
 
 export const navigationGroups = [
@@ -64,7 +68,13 @@ export const navigationItems = navigationGroups.flatMap((group) => group.items);
 
 const primaryMobilePaths = ['/', '/assistant', '/agents', '/laboratory', '/clinical-cases'];
 
+let activeNavAbort = null;
+
 export function renderNavigation(rootElement, router, currentPath) {
+  if (activeNavAbort) activeNavAbort.abort();
+  activeNavAbort = new AbortController();
+  const { signal } = activeNavAbort;
+
   const isActive = (item) => (item.match || [item.path]).includes(currentPath);
   const primaryMobileItems = navigationItems.filter((item) => primaryMobilePaths.includes(item.path));
   const secondaryMobileItems = navigationItems.filter((item) => !primaryMobilePaths.includes(item.path));
@@ -82,16 +92,36 @@ export function renderNavigation(rootElement, router, currentPath) {
       </nav>
       <div class="theme-picker" aria-label="Selecionar tema"><button type="button" data-theme-choice="light" title="Tema claro" aria-label="Tema claro">☀</button><button type="button" data-theme-choice="dark" title="Tema escuro" aria-label="Tema escuro">☾</button><button type="button" data-theme-choice="system" title="Tema do sistema" aria-label="Tema do sistema">◐</button></div>
       <div class="sidebar-account" data-sidebar-account>
-        <button type="button" class="sidebar-account__trigger" data-account-trigger aria-expanded="false" aria-label="Abrir menu da conta">
+        <button type="button" class="sidebar-account__trigger" data-account-trigger aria-expanded="false" aria-haspopup="menu" aria-label="Abrir menu da conta">
           <span class="sidebar-account__avatar" data-account-avatar>${icons.user}</span>
           <span class="sidebar-account__text"><strong data-account-name>Utilizador CRIZA</strong><small data-account-role>Estudante de Medicina</small></span>
-          <span class="sidebar-account__chevron" aria-hidden="true">⌃</span>
+          <span class="sidebar-account__chevron" aria-hidden="true">${icons.chevronUp}</span>
         </button>
-        <div class="sidebar-account__menu" data-account-menu hidden>
-          <button type="button" data-account-route="/profile">Meu Perfil</button>
-          <button type="button" data-account-route="/onboarding">Rever Perfil de Estudo</button>
-          <button type="button" data-account-auth>Trocar Conta / Criar Nova</button>
-          <button type="button" class="is-danger" data-account-logout>Terminar Sessão</button>
+        <div class="sidebar-account__menu" data-account-menu role="menu" aria-label="Opções da conta" hidden>
+          <div class="sidebar-account__menu-head">
+            <span class="sidebar-account__avatar sidebar-account__avatar--sm" data-account-menu-avatar>${icons.user}</span>
+            <div class="sidebar-account__menu-meta">
+              <strong data-account-menu-name>Utilizador CRIZA</strong>
+              <small data-account-menu-sub>Estudante de Medicina</small>
+            </div>
+          </div>
+          <button type="button" role="menuitem" data-account-route="/profile">
+            <span class="sidebar-account__menu-icon">${icons.user}</span>
+            <span>Meu Perfil</span>
+          </button>
+          <button type="button" role="menuitem" data-account-route="/onboarding">
+            <span class="sidebar-account__menu-icon">${icons.studyProfile}</span>
+            <span>Rever Perfil de Estudo</span>
+          </button>
+          <button type="button" role="menuitem" data-account-auth>
+            <span class="sidebar-account__menu-icon">${icons.switchAccount}</span>
+            <span>Trocar Conta / Criar Nova</span>
+          </button>
+          <div class="sidebar-account__divider" role="separator"></div>
+          <button type="button" role="menuitem" class="is-danger" data-account-logout>
+            <span class="sidebar-account__menu-icon">${icons.logout}</span>
+            <span>Terminar Sessão</span>
+          </button>
         </div>
       </div>
     </aside>
@@ -99,9 +129,28 @@ export function renderNavigation(rootElement, router, currentPath) {
       ${primaryMobileItems.map((item) => `<a href="${item.path}" data-route="${item.path}" class="${isActive(item) ? 'is-active' : ''}"><span>${item.icon}</span><small>${item.short}</small></a>`).join('')}
       <button type="button" class="more-button" aria-expanded="false" aria-controls="mobile-more"><span>${icons.integrations}</span><small>Mais</small></button>
     </nav>
+    <div class="mobile-drawer__backdrop" data-mobile-backdrop hidden></div>
     <div class="mobile-drawer" id="mobile-more" aria-hidden="true">
-      <div class="mobile-drawer__brand"><img src="/criza-logo.png" alt="Logótipo CRIZA AI" /><strong>CRIZA <span>AI</span></strong></div>
-      ${secondaryMobileItems.map((item) => `<a href="${item.path}" data-route="${item.path}" class="${isActive(item) ? 'is-active' : ''}"><span>${item.icon}</span>${item.label}</a>`).join('')}
+      <div class="mobile-drawer__head">
+        <div class="mobile-drawer__brand"><img src="/criza-logo.png" alt="Logótipo CRIZA AI" /><strong>CRIZA <span>AI</span></strong></div>
+        <button type="button" class="mobile-drawer__close" data-mobile-close aria-label="Fechar menu">×</button>
+      </div>
+      <div class="mobile-drawer__account">
+        <span class="sidebar-account__avatar sidebar-account__avatar--sm" data-mobile-account-avatar>${icons.user}</span>
+        <div class="mobile-drawer__account-meta">
+          <strong data-mobile-account-name>Utilizador CRIZA</strong>
+          <small data-mobile-account-sub>Estudante de Medicina</small>
+        </div>
+      </div>
+      <div class="mobile-drawer__links">
+        ${secondaryMobileItems.map((item) => `<a href="${item.path}" data-route="${item.path}" class="${isActive(item) ? 'is-active' : ''}"><span>${item.icon}</span>${item.label}</a>`).join('')}
+      </div>
+      <div class="mobile-drawer__section">
+        <button type="button" data-mobile-route="/profile"><span>${icons.user}</span>Meu Perfil</button>
+        <button type="button" data-mobile-route="/onboarding"><span>${icons.studyProfile}</span>Rever Perfil de Estudo</button>
+        <button type="button" data-mobile-route="/auth"><span>${icons.switchAccount}</span>Trocar Conta / Criar Nova</button>
+        <button type="button" class="is-danger" data-account-logout><span>${icons.logout}</span>Terminar Sessão</button>
+      </div>
       <div class="theme-picker mobile-theme-picker" aria-label="Selecionar tema"><button type="button" data-theme-choice="light">Claro</button><button type="button" data-theme-choice="dark">Escuro</button><button type="button" data-theme-choice="system">Sistema</button></div>
     </div>`;
 
@@ -128,23 +177,50 @@ export function renderNavigation(rootElement, router, currentPath) {
 
   const moreButton = rootElement.querySelector('.more-button');
   const drawer = rootElement.querySelector('.mobile-drawer');
+  const mobileBackdrop = rootElement.querySelector('[data-mobile-backdrop]');
+  const setDrawerOpen = (open) => {
+    const next = Boolean(open);
+    drawer?.classList.toggle('is-open', next);
+    drawer?.setAttribute('aria-hidden', String(!next));
+    moreButton?.setAttribute('aria-expanded', String(next));
+    if (mobileBackdrop) mobileBackdrop.hidden = !next;
+  };
+
   moreButton?.addEventListener('click', () => {
-    const open = drawer.classList.toggle('is-open');
-    drawer.setAttribute('aria-hidden', String(!open));
-    moreButton.setAttribute('aria-expanded', String(open));
+    setDrawerOpen(!drawer?.classList.contains('is-open'));
   });
-  drawer.querySelectorAll('[data-route]').forEach((link) => link.addEventListener('click', () => {
-    drawer.classList.remove('is-open');
-    drawer.setAttribute('aria-hidden', 'true');
-    moreButton?.setAttribute('aria-expanded', 'false');
-  }));
+  mobileBackdrop?.addEventListener('click', () => setDrawerOpen(false));
+  rootElement.querySelector('[data-mobile-close]')?.addEventListener('click', () => setDrawerOpen(false));
+  drawer?.querySelectorAll('[data-route]').forEach((link) => link.addEventListener('click', () => setDrawerOpen(false)));
+  drawer?.querySelectorAll('[data-mobile-route]').forEach((button) => {
+    button.addEventListener('click', () => {
+      setDrawerOpen(false);
+      router.navigate(button.dataset.mobileRoute);
+    });
+  });
 
   const accountTrigger = rootElement.querySelector('[data-account-trigger]');
   const accountMenu = rootElement.querySelector('[data-account-menu]');
   const accountAvatar = rootElement.querySelector('[data-account-avatar]');
+  const accountMenuAvatar = rootElement.querySelector('[data-account-menu-avatar]');
+  const mobileAccountAvatar = rootElement.querySelector('[data-mobile-account-avatar]');
   const setAccountOpen = (open) => {
     accountMenu.hidden = !open;
     accountTrigger.setAttribute('aria-expanded', String(Boolean(open)));
+  };
+  const renderAvatarInto = (container, photo, initials, name) => {
+    if (!container) return;
+    if (photo) {
+      const img = document.createElement('img');
+      img.src = photo;
+      img.alt = `Fotografia de ${name}`;
+      container.replaceChildren(img);
+    } else {
+      const span = document.createElement('span');
+      span.className = 'sidebar-account__initials';
+      span.textContent = initials;
+      container.replaceChildren(span);
+    }
   };
   const syncAccount = () => {
     const user = getCurrentUser() || authStore.getState().user || {};
@@ -155,34 +231,52 @@ export function renderNavigation(rootElement, router, currentPath) {
 
     rootElement.querySelector('[data-account-name]').textContent = name;
     rootElement.querySelector('[data-account-role]').textContent = role;
-    if (photo) {
-      const img = document.createElement('img');
-      img.src = photo;
-      img.alt = `Fotografia de ${name}`;
-      accountAvatar.replaceChildren(img);
-    } else {
-      const span = document.createElement('span');
-      span.className = 'sidebar-account__initials';
-      span.textContent = initials;
-      accountAvatar.replaceChildren(span);
-    }
+    const menuNameEl = rootElement.querySelector('[data-account-menu-name]');
+    const menuSubEl = rootElement.querySelector('[data-account-menu-sub]');
+    if (menuNameEl) menuNameEl.textContent = name;
+    if (menuSubEl) menuSubEl.textContent = user.email || role;
+
+    const mobNameEl = rootElement.querySelector('[data-mobile-account-name]');
+    const mobSubEl = rootElement.querySelector('[data-mobile-account-sub]');
+    if (mobNameEl) mobNameEl.textContent = name;
+    if (mobSubEl) mobSubEl.textContent = user.email || role;
+
+    renderAvatarInto(accountAvatar, photo, initials, name);
+    renderAvatarInto(accountMenuAvatar, photo, initials, name);
+    renderAvatarInto(mobileAccountAvatar, photo, initials, name);
   };
   accountTrigger.addEventListener('click', () => setAccountOpen(accountMenu.hidden));
   rootElement.querySelectorAll('[data-account-route]').forEach((button) => {
     button.addEventListener('click', () => { setAccountOpen(false); router.navigate(button.dataset.accountRoute); });
   });
   rootElement.querySelector('[data-account-auth]').addEventListener('click', () => { setAccountOpen(false); router.navigate('/auth'); });
-  rootElement.querySelector('[data-account-logout]').addEventListener('click', async () => {
-    await logout();
-    authStore.clearSession();
-    setAccountOpen(false);
-    router.navigate('/auth');
+  rootElement.querySelectorAll('[data-account-logout]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      await logout();
+      authStore.clearSession();
+      setAccountOpen(false);
+      setDrawerOpen(false);
+      router.navigate('/auth');
+    });
   });
   document.addEventListener('pointerdown', (event) => {
     if (!rootElement.querySelector('[data-sidebar-account]')?.contains(event.target)) setAccountOpen(false);
-  });
-  window.addEventListener('criza:user-changed', syncAccount);
-  authStore.subscribe(syncAccount);
+  }, { signal });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') {
+      if (!accountMenu.hidden) {
+        setAccountOpen(false);
+        accountTrigger.focus();
+      }
+      if (drawer?.classList.contains('is-open')) {
+        setDrawerOpen(false);
+        moreButton?.focus();
+      }
+    }
+  }, { signal });
+  window.addEventListener('criza:user-changed', syncAccount, { signal });
+  const unsubscribeAuth = authStore.subscribe(syncAccount);
+  signal.addEventListener('abort', () => unsubscribeAuth?.(), { once: true });
   syncAccount();
 }
 

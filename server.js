@@ -16,6 +16,7 @@ import { AGENTS_CATALOG, runMultiAgent, runSimpleChat } from './server/agents.js
 import { memoryService } from './server/memory.js';
 import { modelGateway } from './server/modelGateway.js';
 import { ACTIVE_AGENT_NAMES, extractPdfText, ragService } from './server/rag.js';
+import { clinicalService } from './server/clinicalService.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -120,7 +121,7 @@ app.post('/api/agents/ask', async (req, res) => {
     const result = await runMultiAgent({ query, sessionId, targetAgent, context });
     res.json(result);
   } catch (err) {
-    res.status(500).json({ detail: err?.message || 'Erro interno no orquestrador.' });
+    res.status(err?.status || 500).json({ detail: err?.message || 'Erro interno no orquestrador.' });
   }
 });
 
@@ -153,26 +154,40 @@ app.post('/api/chat/message', async (req, res) => {
 
     const reqHistory = Array.isArray(req.body?.history) ? req.body.history : [];
     const stored = chatMemory.get(conversationId) || [];
-    const merged = [...stored.slice(-10), ...reqHistory.slice(-10)]
+    const sourceHistory = reqHistory.length ? reqHistory : stored;
+    const history = sourceHistory
       .filter((item) => (item?.role === 'user' || item?.role === 'assistant') && item?.content)
-      .map((item) => ({ role: item.role, content: String(item.content) }));
+      .map((item) => ({ role: item.role, content: String(item.content) }))
+      .slice(-12);
 
     const studentProfile = req.body?.student_profile && typeof req.body.student_profile === 'object'
       ? req.body.student_profile
+      : null;
+    const systemInstruction = typeof req.body?.system_instruction === 'string'
+      ? req.body.system_instruction.trim()
+      : null;
+    const anatomyContext = req.body?.anatomy_context && (typeof req.body.anatomy_context === 'object' || typeof req.body.anatomy_context === 'string')
+      ? req.body.anatomy_context
+      : null;
+    const agentName = typeof req.body?.agent_name === 'string' && req.body.agent_name.trim()
+      ? req.body.agent_name.trim()
       : null;
 
     const result = await runSimpleChat({
       conversationId,
       message,
-      history: merged.slice(-10),
+      history,
       studentProfile,
+      systemInstruction,
+      anatomyContext,
+      agentName,
     });
 
-    const next = [...stored, { role: 'user', content: message }, { role: 'assistant', content: result.response }].slice(-20);
+    const next = [...history, { role: 'user', content: message }, { role: 'assistant', content: result.response }].slice(-20);
     chatMemory.set(conversationId, next);
     res.json(result);
   } catch (err) {
-    res.status(500).json({ detail: err?.message || 'Erro no chat.' });
+    res.status(err?.status || 500).json({ detail: err?.message || 'Erro no chat.' });
   }
 });
 
@@ -231,7 +246,7 @@ app.post('/api/chat/vision', upload.single('image'), async (req, res) => {
       },
     });
   } catch (err) {
-    res.status(500).json({ detail: err?.message || 'Erro na análise visual.' });
+    res.status(err?.status || 500).json({ detail: err?.message || 'Erro na análise visual.' });
   }
 });
 
@@ -610,10 +625,15 @@ app.post('/api/media/generate-video', async (req, res) => {
   const context = req.body?.context ? `\nContexto: ${req.body.context}` : '';
   let script = deterministicTour(topic, language);
 
-  const raw = await modelGateway.generate(
-    `Produz um roteiro 3D educativo em JSON sobre "${topic}"${context} com {"title": "...", "organ_id": null, "scenes": [{"scene_id": 1, "camera_angle": "...", "visual_prompt": "...", "narration": "...", "camera_move": "..."}]} (4 a 5 cenas em ${language}).`,
-    { agentName: 'Investigação Científica', jsonMode: true, temperature: 0.4 }
-  );
+  let raw = null;
+  try {
+    raw = await modelGateway.generate(
+      `Produz um roteiro 3D educativo em JSON sobre "${topic}"${context} com {"title": "...", "organ_id": null, "scenes": [{"scene_id": 1, "camera_angle": "...", "visual_prompt": "...", "narration": "...", "camera_move": "..."}]} (4 a 5 cenas em ${language}).`,
+      { agentName: 'Investigação Científica', jsonMode: true, temperature: 0.4 }
+    );
+  } catch {
+    raw = null;
+  }
   if (raw) {
     try {
       const match = raw.match(/\{[\s\S]*\}/);
@@ -815,6 +835,142 @@ app.post('/api/conversations/message', (_req, res) => res.status(201).json({ ok:
 app.get('/api/progress', (_req, res) => res.json([]));
 
 // ---------------------------------------------------------------------------
+// Clinical Cases Simulation Engine (/api/clinical/*)
+// ---------------------------------------------------------------------------
+function resolveClinicalUserId(req) {
+  return String(
+    req.headers['x-criza-user-id'] ||
+    req.query?.user_id ||
+    req.body?.user_id ||
+    'default-student'
+  ).trim() || 'default-student';
+}
+
+app.get('/api/clinical/cases', (req, res) => {
+  try {
+    const userId = resolveClinicalUserId(req);
+    const data = clinicalService.listCases(userId, req.query || {});
+    res.json(data);
+  } catch (err) {
+    res.status(err?.status || 500).json({ detail: err?.message || 'Erro ao listar casos clínicos.' });
+  }
+});
+
+app.get('/api/clinical/cases/:caseId', (req, res) => {
+  try {
+    const userId = resolveClinicalUserId(req);
+    res.json(clinicalService.getCaseOverview(userId, req.params.caseId));
+  } catch (err) {
+    res.status(err?.status || 500).json({ detail: err?.message || 'Erro ao obter caso clínico.' });
+  }
+});
+
+app.post('/api/clinical/sessions', (req, res) => {
+  try {
+    const userId = resolveClinicalUserId(req);
+    const data = clinicalService.startOrResumeSession(userId, {
+      caseId: req.body?.case_id || req.body?.caseId,
+      mode: req.body?.mode || 'simulation',
+      challengeMinutes: req.body?.challenge_minutes ?? req.body?.challengeMinutes,
+      forceNew: Boolean(req.body?.force_new ?? req.body?.forceNew),
+    });
+    res.status(201).json(data);
+  } catch (err) {
+    res.status(err?.status || 500).json({ detail: err?.message || 'Erro ao iniciar simulação clínica.' });
+  }
+});
+
+app.get('/api/clinical/sessions', (req, res) => {
+  try {
+    const userId = resolveClinicalUserId(req);
+    res.json(clinicalService.listUserSessions(userId));
+  } catch (err) {
+    res.status(err?.status || 500).json({ detail: err?.message || 'Erro ao listar simulações.' });
+  }
+});
+
+app.get('/api/clinical/sessions/:sessionId', (req, res) => {
+  try {
+    const userId = resolveClinicalUserId(req);
+    res.json(clinicalService.getSessionState(userId, req.params.sessionId));
+  } catch (err) {
+    res.status(err?.status || 500).json({ detail: err?.message || 'Erro ao recuperar sessão clínica.' });
+  }
+});
+
+app.post('/api/clinical/sessions/:sessionId/investigate', async (req, res) => {
+  try {
+    const userId = resolveClinicalUserId(req);
+    const data = await clinicalService.investigate(userId, req.params.sessionId, req.body || {});
+    res.json(data);
+  } catch (err) {
+    res.status(err?.status || 500).json({ detail: err?.message || 'Erro na investigação clínica.' });
+  }
+});
+
+app.post('/api/clinical/sessions/:sessionId/exams', (req, res) => {
+  try {
+    const userId = resolveClinicalUserId(req);
+    const examId = req.body?.exam_id || req.body?.examId;
+    const data = clinicalService.orderExam(userId, req.params.sessionId, examId);
+    res.json(data);
+  } catch (err) {
+    res.status(err?.status || 500).json({ detail: err?.message || 'Erro ao solicitar exame complementar.' });
+  }
+});
+
+app.post('/api/clinical/sessions/:sessionId/stage', (req, res) => {
+  try {
+    const userId = resolveClinicalUserId(req);
+    const data = clinicalService.updateStage(userId, req.params.sessionId, req.body || {});
+    res.json(data);
+  } catch (err) {
+    res.status(err?.status || 500).json({ detail: err?.message || 'Erro ao atualizar etapa da simulação.' });
+  }
+});
+
+app.post('/api/clinical/sessions/:sessionId/tutor', async (req, res) => {
+  try {
+    const userId = resolveClinicalUserId(req);
+    const data = await clinicalService.askTutor(userId, req.params.sessionId, {
+      message: req.body?.message,
+      targetAgent: req.body?.target_agent || req.body?.targetAgent,
+    });
+    res.json(data);
+  } catch (err) {
+    res.status(err?.status || 500).json({ detail: err?.message || 'Erro no tutor clínico.' });
+  }
+});
+
+app.post('/api/clinical/sessions/:sessionId/finalize', async (req, res) => {
+  try {
+    const userId = resolveClinicalUserId(req);
+    const data = await clinicalService.finalizeSession(userId, req.params.sessionId, req.body || {});
+    res.json(data);
+  } catch (err) {
+    res.status(err?.status || 500).json({ detail: err?.message || 'Erro ao finalizar e avaliar simulação.' });
+  }
+});
+
+app.get('/api/clinical/performance', (req, res) => {
+  try {
+    const userId = resolveClinicalUserId(req);
+    res.json(clinicalService.getPerformanceOverview(userId));
+  } catch (err) {
+    res.status(err?.status || 500).json({ detail: err?.message || 'Erro ao obter métricas de desempenho.' });
+  }
+});
+
+app.post('/api/clinical/bookmarks/:caseId', (req, res) => {
+  try {
+    const userId = resolveClinicalUserId(req);
+    res.json(clinicalService.toggleBookmark(userId, req.params.caseId));
+  } catch (err) {
+    res.status(err?.status || 500).json({ detail: err?.message || 'Erro ao guardar caso.' });
+  }
+});
+
+// ---------------------------------------------------------------------------
 // Frontend Hosting (Vite dev middleware or built static dist in production)
 // ---------------------------------------------------------------------------
 const server = http.createServer(app);
@@ -952,7 +1108,8 @@ async function start() {
     });
 
     app.use(express.static(distDir));
-    app.get('*', (req, res) => {
+    app.use((req, res, next) => {
+      if (req.method !== 'GET' && req.method !== 'HEAD') return next();
       const staticAssetExt = /\.(?:glb|gltf|bin|wasm|json|png|jpe?g|webp|svg|ico|map|css|js|woff2?|ttf)$/i;
       if (
         req.path.startsWith('/api/') ||

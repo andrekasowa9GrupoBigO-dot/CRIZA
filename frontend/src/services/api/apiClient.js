@@ -17,9 +17,23 @@ export async function apiRequest(path, options = {}) {
     });
 
     if (!response.ok) {
-      throw new Error(`API HTTP ${response.status}`);
+      let detail = `API HTTP ${response.status}`;
+      try {
+        const body = await response.json();
+        if (body?.detail) detail = body.detail;
+        else if (body?.message) detail = body.message;
+      } catch (_) {}
+      throw new Error(detail);
     }
     return await response.json();
+  } catch (err) {
+    if (err?.name === 'AbortError') {
+      throw new Error('O pedido ao servidor excedeu o tempo limite. Tente novamente.');
+    }
+    if (err instanceof TypeError) {
+      throw new Error('Não foi possível estabelecer ligação ao servidor CRIZA.');
+    }
+    throw err;
   } finally {
     clearTimeout(timeout);
   }

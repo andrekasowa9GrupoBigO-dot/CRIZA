@@ -3,11 +3,14 @@ import {
   buildStructuredProfile,
   fetchRemoteOnboarding,
   getCurrentStoredUser,
+  getUserAvatarUrl,
+  getUserInitials,
   logout,
   saveOnboarding,
   syncOnboarding,
   updateUserProfile,
 } from '../../services/api/authService.js';
+import { openAvatarEditorModal } from '../../components/avatar-editor/AvatarEditorModal.js';
 import { authStore } from '../../stores/auth/authStore.js';
 import { voiceStore } from '../../stores/voice/voiceStore.js';
 
@@ -309,12 +312,19 @@ function textField(label, name, value, { placeholder = '', required = false, typ
 export default function renderOnboarding(rootElement) {
   const user = getCurrentStoredUser();
   let onboarding = user.onboarding;
+  let avatarUrl = getUserAvatarUrl(user);
   let step = Math.min(TOTAL_STEPS, Math.max(1, Number(onboarding.currentStep) || 1));
   let viewMode = onboarding.reviewMode ? 'review' : 'step'; // 'step' | 'review' | 'success'
   let highestReached = onboarding.completed ? TOTAL_STEPS : step;
   let hasReachedReview = Boolean(onboarding.completed || onboarding.reviewMode);
   let errorMessage = '';
   let saveTimer = null;
+
+  function resolveInitials() {
+    const id = onboarding.data?.identity || {};
+    const label = id.preferredName || id.fullName || user.name || '';
+    return getUserInitials(label, user.email);
+  }
 
   function navigate(path) {
     const router = window.criza?.router;
@@ -329,7 +339,7 @@ export default function renderOnboarding(rootElement) {
   function scheduleSync() {
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => {
-      syncOnboarding(user.id, onboarding, { email: user.email, name: user.name });
+      syncOnboarding(user.id, onboarding, { email: user.email, name: user.name, avatarUrl });
     }, 450);
   }
 
@@ -488,13 +498,13 @@ export default function renderOnboarding(rootElement) {
     if (session.accessToken && displayName) {
       authStore.setSession({
         accessToken: session.accessToken,
-        user: { ...(session.user || {}), name: displayName },
+        user: { ...(session.user || {}), name: displayName, avatarUrl },
       });
     }
 
     saveOnboarding(user.id, onboarding, { syncRemote: false, emitEvent: true });
-    updateUserProfile({ name: displayName, onboarding });
-    await syncOnboarding(user.id, onboarding, { email: user.email, name: displayName });
+    updateUserProfile({ name: displayName, onboarding, avatarUrl });
+    await syncOnboarding(user.id, onboarding, { email: user.email, name: displayName, avatarUrl });
 
     viewMode = 'success';
     errorMessage = '';
@@ -506,7 +516,26 @@ export default function renderOnboarding(rootElement) {
 
     if (step === 1) {
       const id = d.identity;
+      const initials = resolveInitials();
       return `
+        <div class="ob-avatar-card">
+          <button type="button" class="ob-avatar-preview" data-ob-open-avatar aria-label="${avatarUrl ? 'Alterar fotografia de perfil' : 'Carregar fotografia de perfil'}">
+            ${avatarUrl
+              ? `<img src="${escapeHtml(avatarUrl)}" alt="Fotografia de perfil" />`
+              : `<span class="ob-avatar-initials" data-ob-avatar-initials>${escapeHtml(initials)}</span>`}
+            <span class="ob-avatar-overlay" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+            </span>
+          </button>
+          <div class="ob-avatar-copy">
+            <strong>Fotografia de perfil <small>(opcional)</small></strong>
+            <p>Carregue uma imagem do dispositivo para identificar o seu perfil no CRIZA AI. Formatos aceites: JPG, PNG ou WebP.</p>
+          </div>
+          <div class="ob-avatar-actions">
+            <button type="button" class="ob-avatar-btn ob-avatar-btn--primary" data-ob-open-avatar>${avatarUrl ? 'Alterar foto' : 'Carregar foto'}</button>
+            ${avatarUrl ? '<button type="button" class="ob-avatar-btn ob-avatar-btn--danger" data-ob-remove-avatar>Remover</button>' : ''}
+          </div>
+        </div>
         <div class="ob-grid-2">
           ${textField('Nome completo', 'fullName', id.fullName, { placeholder: 'O seu nome completo', required: true })}
           ${textField('Nome preferido', 'preferredName', id.preferredName, { placeholder: 'Como o CRIZA AI o deve tratar', required: true })}
@@ -826,6 +855,7 @@ export default function renderOnboarding(rootElement) {
         title: '1. Identidade e Contexto Académico',
         stepId: 1,
         rows: [
+          ['Fotografia de perfil', avatarUrl ? 'Carregada' : 'Opcional (não definida)'],
           ['Nome', [d.identity.fullName, d.identity.preferredName ? `(${d.identity.preferredName})` : ''].filter(Boolean).join(' ')],
           ['Localização', [d.identity.academicLocation, d.identity.country].filter(Boolean).join(', ')],
           ['Curso e ano', [courseDisplay, d.identity.year].filter(Boolean).join(' · ')],
@@ -919,7 +949,12 @@ export default function renderOnboarding(rootElement) {
       rootElement.innerHTML = `
         <div class="page ob-page ob-page--success">
           <div class="ob-success">
-            <div class="ob-success__badge" aria-hidden="true">✓</div>
+            <div class="ob-success__top">
+              ${avatarUrl
+                ? `<div class="ob-success__avatar"><img src="${escapeHtml(avatarUrl)}" alt="Fotografia de ${escapeHtml(preferred)}" /></div>`
+                : ''}
+              <div class="ob-success__badge" aria-hidden="true">✓</div>
+            </div>
             <div>
               <h1>Perfil académico configurado</h1>
               <p>${escapeHtml(preferred)}, o CRIZA AI calibrou o seu perfil inteligente e adaptou os agentes ao seu percurso.</p>
@@ -1141,7 +1176,35 @@ export default function renderOnboarding(rootElement) {
       if (event.target?.tagName === 'INPUT' && ['text', 'search'].includes(event.target.type)) {
         persistDraft({ syncRemote: false });
         scheduleSync();
+        if (step === 1 && !avatarUrl) {
+          const initialsEl = rootElement.querySelector('[data-ob-avatar-initials]');
+          if (initialsEl) initialsEl.textContent = resolveInitials();
+        }
       }
+    });
+
+    rootElement.querySelectorAll('[data-ob-open-avatar]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        collectCurrentView();
+        openAvatarEditorModal({
+          currentAvatarUrl: avatarUrl,
+          initials: resolveInitials(),
+          onSave: (dataUrl) => {
+            avatarUrl = dataUrl || '';
+            updateUserProfile({ avatarUrl });
+            syncOnboarding(user.id, onboarding, { email: user.email, name: user.name, avatarUrl });
+            render();
+          },
+        });
+      });
+    });
+
+    rootElement.querySelector('[data-ob-remove-avatar]')?.addEventListener('click', () => {
+      collectCurrentView();
+      avatarUrl = '';
+      updateUserProfile({ avatarUrl: '' });
+      syncOnboarding(user.id, onboarding, { email: user.email, name: user.name, avatarUrl: '' });
+      render();
     });
 
     rootElement.querySelectorAll('[data-add-item]').forEach((btn) => {

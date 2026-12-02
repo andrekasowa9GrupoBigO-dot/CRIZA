@@ -54,4 +54,10 @@
   .about-hero__logo { width: 120px; height: 120px; }
   .about-hero__ecg { width: 100%; }
 }
-@media (max-width: 620px) { .about-pillars { grid-template-columns: 1fr; } }
+@media (max-width: 620px) {
+  .about-pillars { grid-template-columns: 1fr; }
+  .about-hero { min-height: auto; padding: 1.15rem; }
+  .about-hero__visual { display: none; }
+  .about-mission,
+  .about-ethics { flex-direction: column; padding: 1rem; }
+}

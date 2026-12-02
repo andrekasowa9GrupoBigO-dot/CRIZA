@@ -63,6 +63,7 @@ class VoiceEngine {
     this.clonedSource = null;
     this.currentSpokenText = '';
     this.speechQueue = [];
+    this.speechSessionId = 0;
     this.isSpeaking = false;
     this.micSuspended = false;
     this.resumeListeningAfterSpeech = false;
@@ -150,6 +151,7 @@ class VoiceEngine {
   }
 
   beginSpeech() {
+    this.speechSessionId += 1;
     clearTimeout(this.pauseTimer);
     this.pauseTimer = null;
     this.resumeListeningAfterSpeech = this.activeListening && Boolean(this.stream);
@@ -163,6 +165,7 @@ class VoiceEngine {
       this.stream.getAudioTracks().forEach((track) => { track.enabled = false; });
       this.micSuspended = true;
     }
+    return this.speechSessionId;
   }
 
   restoreMicrophone() {
@@ -343,25 +346,28 @@ class VoiceEngine {
       voiceStore.setStatus(VoiceStates.IDLE);
       return;
     }
-    this.beginSpeech();
+    const session = this.beginSpeech();
     const profileId = voiceStore.getState().voiceProfileId;
 
     if (profileId) {
       try {
         const buffer = await synthesizeVoice(cleanText, profileId);
-        await this.playClonedAudioBuffer(buffer);
+        if (session !== this.speechSessionId) return;
+        await this.playClonedAudioBuffer(buffer, session);
         return;
       } catch (error) {
+        if (session !== this.speechSessionId) return;
         voiceStore.setVoiceFallbackNotice(error.code === 'VOICE_PROVIDER_NOT_CONFIGURED'
           ? 'Motor de clonagem não configurado. A voz do navegador foi usada.'
           : 'Motor de clonagem indisponível. A voz do navegador foi usada.');
       }
     }
 
-    this.speakWithBrowser(cleanText);
+    if (session !== this.speechSessionId) return;
+    this.speakWithBrowser(cleanText, session);
   }
 
-  speakWithBrowser(text) {
+  speakWithBrowser(text, session = this.speechSessionId) {
     if (!('speechSynthesis' in window)) {
       voiceStore.setError('Síntese de voz não suportada neste navegador.');
       return;
@@ -371,6 +377,7 @@ class VoiceEngine {
     this.speechQueue = text.replace(/[*#>`_~-]/g, ' ').replace(/\s+/g, ' ').split(/(?<=[.!?])\s+/).filter(Boolean);
 
     const speakNext = () => {
+      if (session !== this.speechSessionId) return;
       if (this.speechQueue.length === 0) {
         this.currentSpokenText = '';
         this.finishSpeech();
@@ -389,11 +396,13 @@ class VoiceEngine {
       utterance.rate = voiceStore.getState().speechRate || 1;
       utterance.pitch = 1;
       utterance.onstart = () => {
+        if (session !== this.speechSessionId) return;
         this.isSpeaking = true;
         voiceStore.setStatus(VoiceStates.SPEAKING);
         this.safeStopRecognition();
       };
       utterance.onend = () => {
+        if (session !== this.speechSessionId) return;
         if (voiceStore.getState().status !== VoiceStates.SPEAKING) {
           this.finishSpeech();
           return;
@@ -401,6 +410,7 @@ class VoiceEngine {
         speakNext();
       };
       utterance.onerror = (event) => {
+        if (session !== this.speechSessionId) return;
         if (event.error === 'canceled' || event.error === 'interrupted') return;
         voiceStore.setError(`Erro de síntese de voz: ${event.error}`);
         this.finishSpeech();
@@ -411,12 +421,13 @@ class VoiceEngine {
     speakNext();
   }
 
-  async playClonedAudioBuffer(arrayBuffer) {
+  async playClonedAudioBuffer(arrayBuffer, session = this.speechSessionId) {
     const context = this.audioContext || new (window.AudioContext || window.webkitAudioContext)();
     this.audioContext = context;
     if (context.state === 'suspended') await context.resume();
 
     const decoded = await context.decodeAudioData(arrayBuffer.slice(0));
+    if (session !== this.speechSessionId) return;
     const source = context.createBufferSource();
     this.clonedSource = source;
     const analyser = context.createAnalyser();
@@ -432,7 +443,7 @@ class VoiceEngine {
     source.onended = () => {
       if (this.clonedSource === source) this.clonedSource = null;
       voiceStore.setAudioLevel(0);
-      this.finishSpeech();
+      if (session === this.speechSessionId) this.finishSpeech();
     };
   }
 
@@ -445,6 +456,7 @@ class VoiceEngine {
   }
 
   cancelSpeech() {
+    this.speechSessionId += 1;
     window.speechSynthesis?.cancel();
     this.speechQueue = [];
     this.currentSpokenText = '';
@@ -456,6 +468,13 @@ class VoiceEngine {
     }
     this.restoreMicrophone();
     voiceStore.setAudioLevel(0);
+  }
+
+  stopSpeaking() {
+    this.cancelSpeech();
+    if (voiceStore.getState().status === VoiceStates.SPEAKING) {
+      voiceStore.setStatus(VoiceStates.IDLE);
+    }
   }
 
   playWakeTone() {

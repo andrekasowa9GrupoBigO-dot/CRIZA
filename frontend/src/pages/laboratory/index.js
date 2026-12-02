@@ -6,10 +6,13 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { sendChatMessage } from '../../services/api/chatService.js';
 import { consumeLabFocus } from '../../stores/lab/labFocusStore.js';
+import { voiceEngine } from '../../services/voice/voiceEngine.js';
+import { renderMarkdown } from '../../utils/renderMarkdown.js';
 
 const METADATA_URL = '/models/anatomy/metadata/z_anatomy_index.json';
 const COMPLETE_MODEL_URL = '/models/z-anatomy-complete.glb';
 const CYAN = 0x00d2ff;
+
 const SUBSYSTEMS = [
   { id: 'skeletal', label: 'Esquelético', icon: '🦴', files: ['/models/anatomy/skeletal/skeleton_axial.glb', '/models/anatomy/skeletal/skeleton_appendicular.glb'] },
   { id: 'muscular', label: 'Muscular', icon: '💪', files: ['/models/anatomy/muscular/muscles_trunk.glb', '/models/anatomy/muscular/muscles_limbs.glb', '/models/anatomy/muscular/muscles_head_neck.glb'] },
@@ -23,7 +26,7 @@ const FILES_BY_GROUP = Object.fromEntries(SUBSYSTEMS.map((s) => [s.id, s.files])
 const SYSTEMS = [
   { id: 'skeletal', number: '1', label: 'Esquelético', color: '#e8dec8', icon: '<path d="M8 32a12 12 0 0 1 12-12h4l6-6 6 6h4a12 12 0 0 1 12 12v4H8z"/><path d="M8 36h48v10H8zM16 46l-4 8M48 46l4 8"/>', groups: ['skeletal'], match: null, description: 'O sistema esquelético dá suporte estrutural, protege órgãos e serve de alavanca para o movimento. Inclui ossos axiais e apendiculares.' },
   { id: 'insertions', number: '2', label: 'Inserções Musculares', color: '#f4c7a1', icon: '<path d="M10 52 38 24l8 8-28 28z"/><path d="M38 24l6-10 12 12-10 6"/><path d="m52 18 6-6"/>', groups: ['skeletal'], match: /tendon|insertion|aponeurosis|fascia|ligament|enthesis/i, description: 'Pontos de fixação dos tendões e ligamentos ao osso. São essenciais para transmitir força e estabilizar as articulações.' },
-  { id: 'joints', number: '3', label: 'Articulações', color: '#7dd3fc', icon: '<circle cx="20" cy="32" r="12"/><circle cx="44" cy="32" r="12"/><path d="M30 26h4v12h-4z"/>', groups: ['skeletal'], match: /joint|articulation|condyle|synov|ligament|capsule/i, description: 'Estruturas que unem ossos e permitem movimento controlado, com cápsula, ligamentos e superfícies articulares.' },
+  { id: 'joints', number: '3', label: 'Articulações', color: '#7dd3fc', icon: '<circle cx="20" cy="32" r="12"/><circle cx="44" cy="32" r="12"/><path d="M30 26h4v12h-4z"/>', groups: ['skeletal'], match: /joint|articulation|condyle|synov|capsule/i, description: 'Estruturas que unem ossos e permitem movimento controlado, com cápsula, ligamentos e superfícies articulares.' },
   { id: 'muscular', number: '4', label: 'Muscular', color: '#f87171', icon: '<path d="M10 38c8-14 18-18 24-12s8 18 20 12"/><path d="M12 48c10-10 18-8 24-2s12 4 18-2"/>', groups: ['muscular'], match: null, description: 'O sistema muscular permite o movimento, mantém a postura e participa na termogénese e na circulação de retorno.' },
   { id: 'cardiovascular', number: '5', label: 'Cardiovascular', color: '#ef4444', icon: '<path d="M32 54S10 42 10 25a12 12 0 0 1 22-6 12 12 0 0 1 22 6c0 17-22 29-22 29z"/><path d="M14 28h10l5-8 7 16 5-9h9"/>', groups: ['cardiovascular'], match: null, description: 'Coração e vasos responsáveis pelo transporte de sangue, oxigénio e nutrientes para todos os tecidos.' },
   { id: 'lymphatic', number: '6', label: 'Linfático', color: '#a78bfa', icon: '<circle cx="22" cy="22" r="7"/><circle cx="42" cy="34" r="9"/><circle cx="20" cy="44" r="6"/><path d="M28 26 36 31M26 40l9-4"/>', groups: ['cardiovascular'], match: /lymph|linfa|node|nodule|thymus|spleen|baço/i, description: 'Rede de vasos e nódulos linfáticos que drena fluido intersticial, filtra agentes patogénicos e apoia a imunidade.' },
@@ -35,21 +38,6 @@ const SYSTEMS = [
 const SYSTEM_BY_ID = Object.fromEntries(SYSTEMS.map((system) => [system.id, system]));
 const SYSTEM_LABEL = Object.fromEntries(SYSTEMS.map((system) => [system.id, system.label]));
 
-function _systemsForMesh(mesh) {
-  if (mesh?.userData?.systemId) return [mesh.userData.systemId];
-  const group = String(mesh?.userData?.subsystem || '');
-  const name = String(mesh?.name || '');
-  const ids = SYSTEMS
-    .filter((system) => system.groups.includes(group) || (system.match && system.match.test(name)))
-    .map((system) => system.id);
-  return ids.length ? ids : ['uncategorized'];
-}
-
-function _filesForSystem(id) {
-  const system = SYSTEM_BY_ID[id];
-  if (!system) return [];
-  return [...new Set(system.groups.flatMap((group) => FILES_BY_GROUP[group] || []))];
-}
 const ESSENTIAL = [
   '/models/anatomy/cardiovascular/heart_detailed.glb',
   '/models/anatomy/visceral/digestive_tract.glb',
@@ -59,6 +47,399 @@ const ESSENTIAL = [
   '/models/anatomy/muscular/muscles_trunk.glb',
 ];
 const FALLBACK_URLS = [...new Set([...ESSENTIAL, ...FILES_BY_GROUP.skeletal])];
+
+// Dicionário anatómico para limpeza e tradução dos nomes técnicos Z-Anatomy (apenas para exibição na UI)
+const ORDINAL_MASC_PT = {
+  first: 'primeiro',
+  second: 'segundo',
+  third: 'terceiro',
+  fourth: 'quarto',
+  fifth: 'quinto',
+  sixth: 'sexto',
+  seventh: 'sétimo',
+  eighth: 'oitavo',
+  ninth: 'nono',
+  tenth: 'décimo',
+  eleventh: 'décimo primeiro',
+  twelfth: 'décimo segundo',
+};
+
+const ORDINAL_FEM_PT = {
+  first: 'primeira',
+  second: 'segunda',
+  third: 'terceira',
+  fourth: 'quarta',
+  fifth: 'quinta',
+  sixth: 'sexta',
+  seventh: 'sétima',
+  eighth: 'oitava',
+  ninth: 'nona',
+  tenth: 'décima',
+  eleventh: 'décima primeira',
+  twelfth: 'décima segunda',
+};
+
+const ANATOMY_PHRASE_PT = [
+  [/\bspinal cord\b/gi, 'medula espinhal'],
+  [/\bvertebral column\b/gi, 'coluna vertebral'],
+  [/\bthoracic cage\b/gi, 'caixa torácica'],
+  [/\bpelvic girdle\b/gi, 'cintura pélvica'],
+  [/\bshoulder girdle\b/gi, 'cintura escapular'],
+  [/\bvena cava\b/gi, 'veia cava'],
+  [/\bpulmonary trunk\b/gi, 'tronco pulmonar'],
+  [/\baortic arch\b/gi, 'arco aórtico'],
+  [/\bgall\s*bladder\b/gi, 'vesícula biliar'],
+  [/\blymph node\b/gi, 'linfonodo'],
+  [/\blymph nodes\b/gi, 'linfonodos'],
+  [/\burinary bladder\b/gi, 'bexiga urinária'],
+  [/\bsmall intestine\b/gi, 'intestino delgado'],
+  [/\blarge intestine\b/gi, 'intestino grosso'],
+  [/\bintervertebral disc\b/gi, 'disco intervertebral'],
+  [/\bcranial nerve\b/gi, 'nervo craniano'],
+  [/\bbrachial plexus\b/gi, 'plexo braquial'],
+  [/\blumbar plexus\b/gi, 'plexo lombar'],
+  [/\bsacral plexus\b/gi, 'plexo sagrado'],
+  [/\bsciatic nerve\b/gi, 'nervo ciático'],
+  [/\bvagus nerve\b/gi, 'nervo vago'],
+  [/\bphrenic nerve\b/gi, 'nervo frénico'],
+  [/\bfemoral nerve\b/gi, 'nervo femoral'],
+  [/\broof of\b/gi, 'teto de'],
+  [/\bhead of\b/gi, 'cabeça do'],
+  [/\bneck of\b/gi, 'colo do'],
+  [/\bbody of\b/gi, 'corpo do'],
+  [/\bbase of\b/gi, 'base do'],
+  [/\bshaft of\b/gi, 'diáfise do'],
+  [/\bof foot\b/gi, 'do pé'],
+  [/\bof hand\b/gi, 'da mão'],
+  [/\bof the\b/gi, 'do'],
+  [/\bof\b/gi, 'do'],
+];
+
+const ANATOMY_WORD_PT = {
+  bone: 'osso',
+  bones: 'ossos',
+  metatarsal: 'metatarso',
+  metacarpal: 'metacarpo',
+  phalanx: 'falange',
+  phalanges: 'falanges',
+  proximal: 'proximal',
+  middle: 'média',
+  distal: 'distal',
+  clavicle: 'clavícula',
+  scapula: 'escápula',
+  humerus: 'úmero',
+  radius: 'rádio',
+  ulna: 'ulna',
+  femur: 'fémur',
+  tibia: 'tíbia',
+  fibula: 'fíbula',
+  patella: 'rótula',
+  sternum: 'esterno',
+  manubrium: 'manúbrio',
+  xiphoid: 'xifóide',
+  rib: 'costela',
+  ribs: 'costelas',
+  vertebra: 'vértebra',
+  vertebrae: 'vértebras',
+  atlas: 'atlas',
+  axis: 'áxis',
+  cervical: 'cervical',
+  thoracic: 'torácica',
+  lumbar: 'lombar',
+  sacrum: 'sacro',
+  sacral: 'sagrada',
+  coccyx: 'cóccix',
+  pelvis: 'pelve',
+  ilium: 'ílio',
+  ischium: 'ísquio',
+  pubis: 'púbis',
+  hip: 'anca',
+  skull: 'crânio',
+  cranium: 'crânio',
+  frontal: 'frontal',
+  parietal: 'parietal',
+  temporal: 'temporal',
+  occipital: 'occipital',
+  sphenoid: 'esfenóide',
+  ethmoid: 'etmóide',
+  mandible: 'mandíbula',
+  maxilla: 'maxila',
+  nasal: 'nasal',
+  zygomatic: 'zigomático',
+  lacrimal: 'lacrimal',
+  palatine: 'palatino',
+  vomer: 'vómer',
+  hyoid: 'hióide',
+  calcaneus: 'calcâneo',
+  talus: 'tálus',
+  navicular: 'navicular',
+  cuboid: 'cubóide',
+  cuneiform: 'cuneiforme',
+  scaphoid: 'escafóide',
+  lunate: 'semilunar',
+  triquetrum: 'piramidal',
+  pisiform: 'pisiforme',
+  trapezium: 'trapézio',
+  trapezoid: 'trapezóide',
+  capitate: 'capitato',
+  hamate: 'hamato',
+  carpal: 'cárpico',
+  tarsal: 'társico',
+  muscle: 'músculo',
+  muscles: 'músculos',
+  tendon: 'tendão',
+  ligament: 'ligamento',
+  cartilage: 'cartilagem',
+  joint: 'articulação',
+  articulation: 'articulação',
+  fascia: 'fáscia',
+  aponeurosis: 'aponevrose',
+  retinaculum: 'retináculo',
+  capsule: 'cápsula',
+  membrane: 'membrana',
+  bursa: 'bolsa sinovial',
+  artery: 'artéria',
+  vein: 'veia',
+  vessel: 'vaso',
+  nerve: 'nervo',
+  plexus: 'plexo',
+  ganglion: 'gânglio',
+  branch: 'ramo',
+  trunk: 'tronco',
+  heart: 'coração',
+  atrium: 'átrio',
+  ventricle: 'ventrículo',
+  valve: 'válvula',
+  aorta: 'aorta',
+  coronary: 'coronária',
+  carotid: 'carótida',
+  jugular: 'jugular',
+  subclavian: 'subclávia',
+  brachial: 'braquial',
+  radial: 'radial',
+  ulnar: 'ulnar',
+  iliac: 'ilíaca',
+  femoral: 'femoral',
+  popliteal: 'poplítea',
+  tibial: 'tibial',
+  lung: 'pulmão',
+  trachea: 'traqueia',
+  bronchus: 'brônquio',
+  larynx: 'laringe',
+  pharynx: 'faringe',
+  diaphragm: 'diafragma',
+  esophagus: 'esófago',
+  stomach: 'estômago',
+  liver: 'fígado',
+  pancreas: 'pâncreas',
+  spleen: 'baço',
+  kidney: 'rim',
+  renal: 'renal',
+  ureter: 'uréter',
+  urethra: 'uretra',
+  bladder: 'bexiga',
+  duodenum: 'duodeno',
+  jejunum: 'jejuno',
+  ileum: 'íleo',
+  cecum: 'cego',
+  colon: 'cólon',
+  rectum: 'recto',
+  brain: 'cérebro',
+  cerebrum: 'cérebro',
+  cerebellum: 'cerebelo',
+  brainstem: 'tronco encefálico',
+  pons: 'ponte',
+  medulla: 'bulbo',
+  thalamus: 'tálamo',
+  hypothalamus: 'hipotálamo',
+  hippocampus: 'hipocampo',
+  amygdala: 'amígdala',
+  cortex: 'córtex',
+  lobe: 'lobo',
+  gyrus: 'giro',
+  sulcus: 'sulco',
+  ventricles: 'ventrículos',
+  thyroid: 'tiróide',
+  adrenal: 'suprarrenal',
+  thymus: 'timo',
+  gland: 'glândula',
+  eye: 'olho',
+  ear: 'ouvido',
+  tooth: 'dente',
+  teeth: 'dentes',
+  tongue: 'língua',
+  left: 'esquerdo',
+  right: 'direito',
+  superior: 'superior',
+  inferior: 'inferior',
+  anterior: 'anterior',
+  posterior: 'posterior',
+  medial: 'medial',
+  lateral: 'lateral',
+  internal: 'interno',
+  external: 'externo',
+  superficial: 'superficial',
+  deep: 'profundo',
+  greater: 'maior',
+  lesser: 'menor',
+  major: 'maior',
+  minor: 'menor',
+  longus: 'longo',
+  long: 'longo',
+  brevis: 'curto',
+  short: 'curto',
+  dorsal: 'dorsal',
+  palmar: 'palmar',
+  plantar: 'plantar',
+  flexor: 'flexor',
+  extensor: 'extensor',
+  abductor: 'abdutor',
+  adductor: 'adutor',
+  interosseous: 'interósseo',
+  process: 'processo',
+  tuberosity: 'tuberosidade',
+  tubercle: 'tubérculo',
+  condyle: 'côndilo',
+  epicondyle: 'epicôndilo',
+  crest: 'crista',
+  spine: 'espinha',
+  fossa: 'fossa',
+  foramen: 'forame',
+  canal: 'canal',
+  arch: 'arco',
+  sinus: 'seio',
+  head: 'cabeça',
+  neck: 'pescoço',
+  body: 'corpo',
+  ascending: 'ascendente',
+  descending: 'descendente',
+  transverse: 'transverso',
+  oblique: 'oblíquo',
+  rectus: 'recto',
+  deltoid: 'deltóide',
+  biceps: 'bicípite',
+  triceps: 'tricípite',
+  quadriceps: 'quadricípite',
+  pectoralis: 'peitoral',
+  pectoral: 'peitoral',
+  gluteus: 'glúteo',
+  gluteal: 'glúteo',
+  trapezius: 'trapézio',
+  latissimus: 'grande dorsal',
+  sternocleidomastoid: 'esternocleidomastóideo',
+  gastrocnemius: 'gastrocnémio',
+  soleus: 'sóleo',
+  sartorius: 'costureiro',
+  gracilis: 'grácil',
+};
+
+function _stripTechnicalSuffixes(raw) {
+  let s = String(raw || '').trim();
+  let prev = '';
+  while (s && s !== prev) {
+    prev = s;
+    s = s
+      .replace(/(?:_\d+|\.\d+)$/i, '')
+      .replace(/(?:\.(r|l|j|o|i|t|g|or|ol|ir|il|er|el|s)|_(r|l))$/i, '')
+      .trim();
+  }
+  return s.replace(/_/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function _capitalizeFirst(str) {
+  if (!str) return '';
+  return str.charAt(0).toUpperCase() + str.slice(1);
+}
+
+function _translateTokens(phrase) {
+  let out = String(phrase || '').trim();
+  for (const [pattern, replacement] of ANATOMY_PHRASE_PT) {
+    out = out.replace(pattern, replacement);
+  }
+  return out
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((token) => {
+      const clean = token.toLowerCase().replace(/[^a-z-]/g, '');
+      if (!clean) return token;
+      if (ORDINAL_MASC_PT[clean]) return ORDINAL_MASC_PT[clean];
+      if (ANATOMY_WORD_PT[clean]) return ANATOMY_WORD_PT[clean];
+      return token.toLowerCase();
+    })
+    .join(' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function _translateAnatomyNameToPT(cleanedEnglish) {
+  const clean = _stripTechnicalSuffixes(cleanedEnglish);
+  if (!clean) return 'Estrutura anatómica';
+
+  // Padrão "<ordinal> <adjetivo> bone" (ex: "Fifth metatarsal bone" -> "Quinto osso metatarso")
+  const ordBoneMatch = clean.match(/^(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth)\s+(.+?)\s+bone$/i);
+  if (ordBoneMatch) {
+    const ord = ORDINAL_MASC_PT[ordBoneMatch[1].toLowerCase()] || ordBoneMatch[1];
+    const qualifier = _translateTokens(ordBoneMatch[2]);
+    return _capitalizeFirst(`${ord} osso ${qualifier}`);
+  }
+
+  // Padrão "<ordinal> rib" (ex: "First rib" -> "Primeira costela")
+  const ordRibMatch = clean.match(/^(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth)\s+rib$/i);
+  if (ordRibMatch) {
+    const ord = ORDINAL_FEM_PT[ordRibMatch[1].toLowerCase()] || ordRibMatch[1];
+    return _capitalizeFirst(`${ord} costela`);
+  }
+
+  // Padrão "<adjetivo> bone" (ex: "Zygomatic bone" -> "Osso zigomático")
+  const boneMatch = clean.match(/^(.+?)\s+bone$/i);
+  if (boneMatch) {
+    return _capitalizeFirst(`osso ${_translateTokens(boneMatch[1])}`);
+  }
+
+  // Padrão "<nome> <tipo estrutural>" (muscle, artery, vein, nerve, ligament, tendon, joint, cartilage, gland, plexus)
+  const headNounMap = {
+    muscle: 'músculo',
+    artery: 'artéria',
+    vein: 'veia',
+    nerve: 'nervo',
+    ligament: 'ligamento',
+    tendon: 'tendão',
+    joint: 'articulação',
+    articulation: 'articulação',
+    cartilage: 'cartilagem',
+    gland: 'glândula',
+    plexus: 'plexo',
+    fascia: 'fáscia',
+  };
+  const tailMatch = clean.match(/^(.+?)\s+(muscle|artery|vein|nerve|ligament|tendon|joint|articulation|cartilage|gland|plexus|fascia)$/i);
+  if (tailMatch) {
+    const noun = headNounMap[tailMatch[2].toLowerCase()];
+    const rest = _translateTokens(tailMatch[1]);
+    return _capitalizeFirst(`${noun} ${rest}`);
+  }
+
+  return _capitalizeFirst(_translateTokens(clean));
+}
+
+function _systemsForMesh(mesh) {
+  if (mesh?.userData?.systemId) return [mesh.userData.systemId];
+  const group = String(mesh?.userData?.subsystem || '');
+  const name = String(mesh?.name || '');
+  const matched = SYSTEMS
+    .filter((system) => system.match && system.match.test(name) && (!system.groups.length || system.groups.includes(group)))
+    .map((system) => system.id);
+  const base = SYSTEMS
+    .filter((system) => !system.match && system.groups.includes(group))
+    .map((system) => system.id);
+  const ids = [...new Set([...base, ...matched])];
+  return ids.length ? ids : ['uncategorized'];
+}
+
+function _filesForSystem(id) {
+  const system = SYSTEM_BY_ID[id];
+  if (!system) return [];
+  return [...new Set(system.groups.flatMap((group) => FILES_BY_GROUP[group] || []))];
+}
 
 const MATERIALS = new Map();
 function _material(sub, name) {
@@ -98,16 +479,14 @@ function _cloneMaterial(m) {
 }
 
 function _normalizeName(raw) {
-  return String(raw || '')
-    .replace(/\.(r|l|j|o|i|t|g|or|ol|ir|il|er|el|s)$/i, '')
-    .replace(/(?:_\d+|\.\d+)$/, '')
-    .replace(/\s/g, '_')
-    .replace(/[\[\]\.:\/]/g, '')
+  return _stripTechnicalSuffixes(raw)
+    .replace(/\s+/g, '_')
+    .replace(/[\[\].:/]/g, '')
     .toLowerCase();
 }
 
 function _sanitizeName(raw) {
-  return String(raw || '').replace(/\s/g, '_').replace(/[\[\]\.:\/]/g, '').toLowerCase();
+  return String(raw || '').replace(/\s+/g, '_').replace(/[\[\].:/]/g, '').toLowerCase();
 }
 
 function _candidateKeys(raw) {
@@ -116,23 +495,42 @@ function _candidateKeys(raw) {
   const push = (v) => { if (v) out.add(v); };
   push(_normalizeName(s));
   push(_sanitizeName(s));
+  const stripped = _stripTechnicalSuffixes(s);
+  push(_normalizeName(stripped));
+  push(_sanitizeName(stripped));
   const noSide = s.replace(/[._](r|l|j|g|s)$/i, '');
   push(_normalizeName(noSide));
   push(_sanitizeName(noSide));
   const noNum = s.replace(/(?:_\d+|\.\d+)$/, '');
   push(_normalizeName(noNum));
   push(_sanitizeName(noNum));
-  const noBoth = noSide.replace(/(?:_\d+|\.\d+)$/, '');
-  push(_normalizeName(noBoth));
-  push(_sanitizeName(noBoth));
   return out;
 }
 
+const DOM_ATTR_KEYS = new Set([
+  'id', 'type', 'title', 'placeholder', 'value', 'name', 'role',
+  'hidden', 'disabled', 'checked', 'min', 'max', 'step', 'tabIndex',
+]);
+
 function _el(tag, styles = {}, html = '') {
   const e = document.createElement(tag);
-  const { class: className, className: altClassName, ...css } = styles;
+  const { class: className, className: altClassName, ...rest } = styles || {};
   const resolved = className || altClassName;
   if (resolved) e.className = resolved;
+  const css = {};
+  for (const [k, v] of Object.entries(rest)) {
+    if (v === undefined) continue;
+    if (k.startsWith('aria-') || k.startsWith('data-') || DOM_ATTR_KEYS.has(k)) {
+      if (typeof v === 'boolean') {
+        if (v) e.setAttribute(k, '');
+        if (k in e) e[k] = v;
+      } else {
+        e.setAttribute(k, String(v));
+      }
+    } else {
+      css[k] = v;
+    }
+  }
   Object.assign(e.style, css);
   if (html) e.innerHTML = html;
   return e;
@@ -140,6 +538,7 @@ function _el(tag, styles = {}, html = '') {
 
 function _button(label, styles = {}) {
   return _el('button', {
+    type: 'button',
     padding: '0.5rem 0.65rem',
     border: '1px solid #24445e',
     borderRadius: '6px',
@@ -153,7 +552,7 @@ function _button(label, styles = {}) {
 }
 
 function _sectionTitle(text) {
-  return _el('h3', { margin: '0 0 0.5rem', fontSize: '0.75rem', letterSpacing: '0.08em', textTransform: 'uppercase', color: '#5d8ba8' }, text);
+  return _el('h3', { margin: '0 0 0.5rem', fontSize: '0.72rem', letterSpacing: '0.08em', textTransform: 'uppercase', color: '#7ea8bf' }, text);
 }
 
 function _safeText(s) {
@@ -178,7 +577,6 @@ export default function render(root) {
     disposed: false,
     recognition: null,
     listening: false,
-    sprite: null,
     activeSystem: 'skeletal',
     outlinerExpanded: new Set(['skeletal']),
     labelsEnabled: true,
@@ -188,13 +586,32 @@ export default function render(root) {
     showAllSubstructures: false,
     visibleSystems: new Set(['skeletal']),
     completeModel: false,
+    rightView: 'inspector',
+    chatMessages: [],
+    chatLoading: false,
+    labConversationId: `criza-lab-${Date.now()}`,
   };
 
-  root.classList.add('criza-lab');
-  root.style.cssText = 'display:flex;flex-direction:column;width:100%;height:calc(100vh - 1rem);overflow:hidden;background:#070d16;color:#e2e8f0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;';
+  root.className = 'page criza-lab';
+  root.removeAttribute('style');
   root.innerHTML = '';
 
+  const canvasStage = _el('div', { class: 'lab-canvas-stage' });
+  const overlay = _el('div', { class: 'lab-loading-overlay' });
+  const loadingText = _el('div', {}, 'A inicializar laboratório 3D...');
+  const loadingBar = _el('div', { class: 'lab-loading-bar' });
+  const loadingFill = _el('div', { class: 'lab-loading-fill' });
+  loadingBar.appendChild(loadingFill);
+  overlay.append(loadingText, loadingBar);
+
   try {
+    const canvas = _el('canvas');
+    const label = _el('div', { class: 'lab-hover-label' });
+    canvasStage.append(canvas, overlay, label);
+
+    const hudLayer = _el('div', { class: 'lab-hud-layer' });
+
+    const topCorridor = _el('div', { class: 'lab-top-corridor' });
     const topbar = _el('header', { class: 'lab-topbar' }, `
       <div class="lab-topbar__title">
         <span class="lab-topbar__mark" aria-hidden="true">◇</span>
@@ -205,24 +622,66 @@ export default function render(root) {
         <button type="button" class="is-active" data-toggle-panel="left">◧ Corpo</button>
         <button type="button" class="is-active" data-toggle-panel="right">◨ Inspetor</button>
       </div>`);
-
-    const mainRow = _el('div', { class: 'lab-main-row' });
-    const footer = _el('footer', { class: 'lab-footer' }, `
-      <span class="lab-footer__status">● <span data-footer-model>A carregar modelo Z-Anatomy...</span></span>
-      <span><strong data-footer-systems>1</strong> / 9 Sistemas</span>
-      <span><strong data-footer-structures>0</strong> Estruturas visíveis</span>
-      <span>● Modo Interativo</span>
-      <small>Z-Anatomy &amp; BodyParts3D (CC BY-SA 4.0)</small>`);
+    topCorridor.appendChild(topbar);
 
     const left = _el('aside', { class: 'lab-left' });
-    const center = _el('section', { class: 'lab-center' });
     const right = _el('aside', { class: 'lab-right' });
-    root.append(topbar, mainRow, footer);
-    mainRow.append(left, center, right);
+
+    const dpad = _el('div', { class: 'lab-dpad' }, `
+      <button type="button" data-orbit="up" aria-label="Rodar para cima">^</button>
+      <button type="button" data-orbit="left" aria-label="Rodar para a esquerda">&lt;</button>
+      <button type="button" data-orbit="home" aria-label="Vista inicial" title="Vista inicial / Repor">⌂</button>
+      <button type="button" data-orbit="right" aria-label="Rodar para a direita">&gt;</button>
+      <button type="button" data-orbit="down" aria-label="Rodar para baixo">v</button>`);
+
+    const quickViewport = _el('div', { class: 'lab-quick' }, `
+      <button type="button" data-quick="fullscreen" title="Ecrã Inteiro">⛶</button>
+      <button type="button" data-quick="focus" title="Focar Estrutura">◎</button>
+      <button type="button" data-quick="xray" title="Modo Raio-X">◉</button>
+      <button type="button" data-quick="center" title="Centralizar">⊕</button>`);
+
+    const bottomCorridor = _el('div', { class: 'lab-bottom-corridor' });
+    const modeBar = _el('div', { class: 'lab-modebar' }, `
+      <button type="button" class="is-active" data-tool="rotate">Girar</button>
+      <button type="button" data-tool="zoom">Zoom</button>
+      <button type="button" data-tool="pan">Mover</button>
+      <button type="button" data-tool="reset">Repor</button>`);
+
+    const voiceHint = _el('div', { class: 'lab-voice-hint' });
+    const centerPromptSlot = _el('div', { class: 'lab-center-prompt-slot' });
+
+    const MIC_ICON_SVG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/><line x1="8" x2="16" y1="22" y2="22"/></svg>';
+    const MIC_STOP_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="3"/></svg>';
+
+    const promptBar = _el('div', { class: 'lab-prompt-bar' });
+    const chatInput = _el('input', { class: 'lab-prompt-input' });
+    chatInput.type = 'text';
+    chatInput.placeholder = 'Pergunte sobre a estrutura selecionada...';
+    const sendBtn = _el('button', { type: 'button', class: 'lab-prompt-send' }, 'Enviar');
+    const micBtn = _el('button', { type: 'button', class: 'lab-prompt-mic', 'aria-label': 'Perguntar por voz' }, MIC_ICON_SVG);
+    promptBar.append(chatInput, sendBtn, micBtn);
+    centerPromptSlot.appendChild(promptBar);
+
+    bottomCorridor.append(modeBar, voiceHint, centerPromptSlot);
+
+    hudLayer.append(topCorridor, left, right, dpad, quickViewport, bottomCorridor);
+    root.append(canvasStage, hudLayer);
+
+    const isCompactViewport = () => window.matchMedia('(max-width: 767px)').matches;
 
     function setPanelCollapsed(side, collapsed) {
+      if (!collapsed && isCompactViewport()) {
+        const other = side === 'left' ? 'right' : 'left';
+        root.classList.add(`is-${other}-collapsed`);
+        topbar.querySelector(`[data-toggle-panel="${other}"]`)?.classList.remove('is-active');
+      }
       root.classList.toggle(`is-${side}-collapsed`, collapsed);
       topbar.querySelector(`[data-toggle-panel="${side}"]`)?.classList.toggle('is-active', !collapsed);
+    }
+
+    if (isCompactViewport()) {
+      setPanelCollapsed('left', true);
+      setPanelCollapsed('right', true);
     }
 
     topbar.querySelectorAll('[data-toggle-panel]').forEach((button) => {
@@ -232,19 +691,21 @@ export default function render(root) {
       });
     });
 
-    /* ── Esquerda: pesquisa ───────────────────────────────────────────── */
+    /* ── Esquerda: pesquisa e constituição do corpo ───────────────────── */
     left.appendChild(_sectionTitle('Pesquisa'));
-    const searchInput = _el('input', { width: '100%', boxSizing: 'border-box', padding: '0.5rem 0.6rem', borderRadius: '6px', border: '1px solid #24445e', background: '#071522', color: '#e2e8f0', fontSize: '0.8rem' });
+    const searchInput = _el('input', { class: 'lab-search-input' });
     searchInput.type = 'search';
     searchInput.placeholder = 'Pesquisar estruturas...';
     searchInput.setAttribute('list', 'criza-lab-structures');
     const datalist = _el('datalist');
     datalist.id = 'criza-lab-structures';
-    const searchResults = _el('div', { display: 'flex', flexDirection: 'column', gap: '0.25rem', maxHeight: '150px', overflowY: 'auto' });
+    const searchResults = _el('div', { class: 'lab-search-results' });
     left.append(searchInput, datalist, searchResults);
 
-    /* ── Esquerda: constituição do corpo ──────────────────────────────── */
-    left.appendChild(_sectionTitle('Constituição do Corpo'));
+    const bodyTitle = _sectionTitle('Constituição do Corpo');
+    bodyTitle.style.marginTop = '0.85rem';
+    left.appendChild(bodyTitle);
+
     const assembly = _el('div', { class: 'lab-assembly' });
     const assemblyHead = _el('div', { class: 'lab-assembly__head' }, `
       <span class="lab-assembly__count" data-assembly-count>1 / 9</span>
@@ -257,6 +718,7 @@ export default function render(root) {
     assembly.append(assemblyHead, assemblyBar, assemblyActions);
     assembly.appendChild(_el('p', { class: 'lab-assembly__hint' }, 'Clique no nome ou no + para adicionar/remover; use a seta para expandir.'));
     left.appendChild(assembly);
+
     const systemsBox = _el('div', { display: 'flex', flexDirection: 'column', gap: '0.3rem' });
     left.appendChild(systemsBox);
 
@@ -272,8 +734,8 @@ export default function render(root) {
     slider.min = '0';
     slider.max = '100';
     slider.value = '0';
-    slider.style.cssText = 'flex:1;accent-color:#00d2ff;';
-    const sliderValue = _el('span', { fontSize: '0.75rem', color: '#00d2ff', minWidth: '38px', textAlign: 'right' }, '0%');
+    slider.style.cssText = 'flex:1;accent-color:#14b8a6;';
+    const sliderValue = _el('span', { fontSize: '0.75rem', color: '#5eead4', minWidth: '38px', textAlign: 'right' }, '0%');
     sliderRow.append(slider, sliderValue);
     clipDetails.append(_el('label', { fontSize: '0.75rem', color: '#8fa9bd' }, 'Profundidade do corte (0%–100%)'), sliderRow);
 
@@ -286,53 +748,15 @@ export default function render(root) {
     clipDetails.appendChild(modes);
     left.appendChild(clipDetails);
 
-    /* ── Centro: canvas + overlay + etiqueta + barra ──────────────────── */
-    const canvas = _el('canvas', { width: '100%', height: '100%', display: 'block' });
-    center.appendChild(canvas);
-    const overlay = _el('div', { position: 'absolute', inset: '0', display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', gap: '0.6rem', background: 'radial-gradient(circle at 50% 45%, #071d2e 0%, #030B17 70%)', zIndex: '5', color: '#8fa9bd', fontSize: '0.85rem' });
-    const loadingText = _el('div', {}, 'A inicializar laboratório 3D...');
-    const loadingBar = _el('div', { width: '220px', height: '4px', borderRadius: '4px', background: '#12283a', overflow: 'hidden' });
-    const loadingFill = _el('div', { width: '10%', height: '100%', background: '#00d2ff', transition: 'width 0.25s' });
-    loadingBar.appendChild(loadingFill);
-    overlay.append(loadingText, loadingBar);
-    center.appendChild(overlay);
-
-    const label = _el('div', { position: 'absolute', left: '0', top: '0', padding: '0.45rem 0.7rem', borderRadius: '8px', border: '1px solid rgba(0,210,255,0.45)', background: 'rgba(3,11,23,0.88)', color: '#e2e8f0', pointerEvents: 'none', zIndex: '4', display: 'none', transform: 'translate(-50%, -120%)', whiteSpace: 'nowrap', boxShadow: '0 6px 24px rgba(0,0,0,0.45)' });
-    center.appendChild(label);
-
-    const bottom = _el('div', { position: 'absolute', left: '50%', bottom: '1rem', transform: 'translateX(-50%)', width: 'min(680px, calc(100% - 2rem))', display: 'flex', gap: '0.4rem', alignItems: 'center', padding: '0.45rem', borderRadius: '999px', border: '1px solid #1c3d54', background: 'rgba(3,11,23,0.9)', backdropFilter: 'blur(8px)', zIndex: '6' });
-    const chatInput = _el('input', { flex: '1', minWidth: '0', padding: '0.55rem 0.8rem', borderRadius: '999px', border: '1px solid #24445e', background: '#071522', color: '#e2e8f0', fontSize: '0.82rem', outline: 'none' });
-    chatInput.placeholder = 'Pergunte sobre a estrutura seleccionada...';
-    const sendBtn = _button('Enviar', { borderRadius: '999px', background: '#00d2ff', color: '#03121d', fontWeight: '600', borderColor: '#00d2ff' });
-    const micBtn = _button('🎤', { borderRadius: '999px', minWidth: '42px', fontSize: '1rem' });
-    const voiceHint = _el('div', { position: 'absolute', left: '50%', bottom: '3.6rem', transform: 'translateX(-50%)', fontSize: '0.72rem', color: '#00d2ff', pointerEvents: 'none', display: 'none' });
-    bottom.append(chatInput, sendBtn, micBtn);
-    center.append(bottom, voiceHint);
-
-    const dpad = _el('div', { class: 'lab-dpad' }, `
-      <button type="button" data-orbit="up" aria-label="Rodar para cima">^</button>
-      <button type="button" data-orbit="left" aria-label="Rodar para a esquerda">&lt;</button>
-      <button type="button" data-orbit="home" aria-label="Vista inicial" title="Home / Reset">⌂</button>
-      <button type="button" data-orbit="right" aria-label="Rodar para a direita">&gt;</button>
-      <button type="button" data-orbit="down" aria-label="Rodar para baixo">v</button>`);
-    const quickViewport = _el('div', { class: 'lab-quick' }, `
-      <button type="button" data-quick="fullscreen" title="Tela Cheia">⛶</button>
-      <button type="button" data-quick="focus" title="Focar Estrutura">◎</button>
-      <button type="button" data-quick="xray" title="Modo Raio-X">◉</button>
-      <button type="button" data-quick="center" title="Centralizar">⊕</button>`);
-    const modeBar = _el('div', { class: 'lab-modebar' }, `
-      <button type="button" class="is-active" data-tool="rotate">Girar</button>
-      <button type="button" data-tool="zoom">Zoom</button>
-      <button type="button" data-tool="pan">Mover</button>
-      <button type="button" data-tool="reset">Reset</button>`);
-    center.append(dpad, quickViewport, modeBar);
-
-    /* ── Direita: inspector ───────────────────────────────────────────── */
-    right.innerHTML = `
+    /* ── Direita: Inspetor + Chat Tutor Médico ────────────────────────── */
+    const inspectorView = _el('div', { class: 'lab-inspector-view' }, `
       <div class="lab-inspector-head">
         <span class="lab-inspector-icon" data-insp-icon>◎</span>
-        <div><h2 data-insp-name>Nenhuma estrutura seleccionada</h2></div>
-        <span class="lab-inspector-badge" data-insp-badge>● Inactivo</span>
+        <div class="lab-inspector-title-wrap">
+          <h2 data-insp-name>Nenhuma estrutura selecionada</h2>
+          <p class="lab-inspector-latin" data-insp-latin></p>
+        </div>
+        <span class="lab-inspector-badge" data-insp-badge>● Inativo</span>
       </div>
       <p class="lab-inspector-desc" data-insp-description>Selecione uma estrutura no modelo 3D, numa das 9 coleções ou use a pesquisa para começar.</p>
       <div class="lab-inspector-section">
@@ -348,25 +772,110 @@ export default function render(root) {
           <button type="button" data-ai="function">Função Principal</button>
           <button type="button" data-ai="quiz">Quiz Prático 3D</button>
         </div>
-        <div class="lab-ai-box" data-ai-box>Selecione uma estrutura no modelo 3D ou use a pesquisa para começar.</div>
-      </div>`;
+      </div>
+      <button type="button" class="lab-resume-chat" data-resume-chat hidden>💬 Continuar conversa com Tutor Médico →</button>`);
 
-    const inspName = right.querySelector('[data-insp-name]');
-    const inspLatin = right.querySelector('[data-insp-latin]');
-    const inspMeta = right.querySelector('[data-insp-meta]');
-    const inspBadge = right.querySelector('[data-insp-badge]');
-    const inspIcon = right.querySelector('[data-insp-icon]');
-    const inspDescription = right.querySelector('[data-insp-description]');
-    const inspSubstructures = right.querySelector('[data-insp-substructures]');
-    const inspCount = right.querySelector('[data-insp-count]');
-    const aiBox = right.querySelector('[data-ai-box]');
-    const btnExplain = right.querySelector('[data-ai="explain"]');
-    const btnFunction = right.querySelector('[data-ai="function"]');
-    const btnQuiz = right.querySelector('[data-ai="quiz"]');
+    const chatView = _el('div', { class: 'lab-chat-view' }, `
+      <div class="lab-chat-header">
+        <button type="button" class="lab-chat-back" data-chat-back>← Inspetor</button>
+        <div class="lab-chat-title-wrap">
+          <h2 class="lab-chat-title">Tutor Médico</h2>
+          <p class="lab-chat-subtitle" data-chat-context>Laboratório 3D</p>
+        </div>
+      </div>
+      <div class="lab-chat-messages" data-chat-messages></div>
+      <div class="lab-chat-dock" data-chat-dock></div>`);
+    chatView.hidden = true;
+
+    right.append(inspectorView, chatView);
+
+    const inspName = inspectorView.querySelector('[data-insp-name]');
+    const inspLatin = inspectorView.querySelector('[data-insp-latin]');
+    const inspBadge = inspectorView.querySelector('[data-insp-badge]');
+    const inspIcon = inspectorView.querySelector('[data-insp-icon]');
+    const inspDescription = inspectorView.querySelector('[data-insp-description]');
+    const btnExplain = inspectorView.querySelector('[data-ai="explain"]');
+    const btnFunction = inspectorView.querySelector('[data-ai="function"]');
+    const btnQuiz = inspectorView.querySelector('[data-ai="quiz"]');
+    const btnResumeChat = inspectorView.querySelector('[data-resume-chat]');
+
+    const btnChatBack = chatView.querySelector('[data-chat-back]');
+    const chatContextLabel = chatView.querySelector('[data-chat-context]');
+    const chatMessagesBox = chatView.querySelector('[data-chat-messages]');
+    const chatDock = chatView.querySelector('[data-chat-dock]');
+
+    function _activeContextTitle() {
+      if (state.selectedInfo?.name_pt) return state.selectedInfo.name_pt;
+      if (state.selectedMesh?.name) return _formatMeshName(state.selectedMesh.name);
+      if (state.activeSystem && SYSTEM_LABEL[state.activeSystem]) return `Sistema ${SYSTEM_LABEL[state.activeSystem]}`;
+      return 'Laboratório 3D';
+    }
+
+    function setRightView(view) {
+      const isChat = view === 'chat';
+      state.rightView = isChat ? 'chat' : 'inspector';
+      inspectorView.hidden = isChat;
+      chatView.hidden = !isChat;
+      right.classList.toggle('is-chat-mode', isChat);
+
+      if (isChat) {
+        setPanelCollapsed('right', false);
+        centerPromptSlot.hidden = true;
+        promptBar.classList.add('is-docked');
+        chatDock.appendChild(promptBar);
+        chatContextLabel.textContent = _activeContextTitle();
+        chatMessagesBox.scrollTop = chatMessagesBox.scrollHeight;
+      } else {
+        promptBar.classList.remove('is-docked');
+        centerPromptSlot.appendChild(promptBar);
+        centerPromptSlot.hidden = false;
+        const count = state.chatMessages.length;
+        btnResumeChat.hidden = count === 0;
+        if (count > 0) {
+          btnResumeChat.textContent = `💬 Voltar ao Tutor Médico (${Math.ceil(count / 2)}) →`;
+        }
+      }
+    }
+
+    btnChatBack.addEventListener('click', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      setRightView('inspector');
+    });
+    btnResumeChat.addEventListener('click', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      setRightView('chat');
+    });
+
+    function renderChatMessages() {
+      chatMessagesBox.innerHTML = '';
+      state.chatMessages.forEach((msg) => {
+        const wrapper = _el('div', { class: `lab-chat-msg lab-chat-msg--${msg.role}` });
+        if (msg.role === 'assistant') {
+          wrapper.appendChild(_el('span', { class: 'lab-chat-role' }, _safeText(msg.agentName || 'Tutor Médico')));
+          const bubble = _el('div', { class: `lab-chat-bubble${msg.isError ? ' is-error' : ''}` });
+          bubble.innerHTML = msg.isError ? _safeText(msg.content) : renderMarkdown(msg.content);
+          wrapper.appendChild(bubble);
+        } else {
+          const bubble = _el('div', { class: 'lab-chat-bubble' }, _safeText(msg.content));
+          wrapper.appendChild(bubble);
+        }
+        chatMessagesBox.appendChild(wrapper);
+      });
+
+      if (state.chatLoading) {
+        const loadingMsg = _el('div', { class: 'lab-chat-msg lab-chat-msg--assistant' });
+        loadingMsg.appendChild(_el('span', { class: 'lab-chat-role' }, 'Tutor Médico'));
+        loadingMsg.appendChild(_el('div', { class: 'lab-chat-bubble' }, '<em style="color:#94a3b8">A analisar e preparar resposta...</em>'));
+        chatMessagesBox.appendChild(loadingMsg);
+      }
+      chatMessagesBox.scrollTop = chatMessagesBox.scrollHeight;
+    }
 
     /* ── Three.js ─────────────────────────────────────────────────────── */
-    const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: true, powerPreference: 'high-performance' });
-    renderer.setPixelRatio(1);
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.05;
@@ -468,6 +977,16 @@ export default function render(root) {
       return SUBSYSTEMS.find((s) => String(url).includes(`/${s.id}/`))?.id || 'visceral';
     }
 
+    function _formatMeshName(rawName) {
+      const raw = String(rawName || '').trim();
+      if (!raw) return 'Estrutura anatómica';
+      for (const k of _candidateKeys(raw)) {
+        const found = state.indexByName.get(k);
+        if (found?.name_pt) return found.name_pt;
+      }
+      return _translateAnatomyNameToPT(raw);
+    }
+
     function _registerMesh(mesh, url) {
       if (!mesh || !mesh.isMesh) return;
       const sub = _subsystemForUrl(url);
@@ -555,19 +1074,14 @@ export default function render(root) {
         if (!sceneObj || typeof sceneObj.traverse !== 'function') return false;
         bodyGroup.add(sceneObj);
         sceneObj.updateMatrixWorld(true);
-        let nodes = 0;
-        let meshes = 0;
         sceneObj.traverse((node) => {
-          nodes += 1;
           node.visible = true;
           if (node.isMesh) {
-            meshes += 1;
             _registerCompleteMesh(node);
           }
         });
         state.loaded.add(COMPLETE_MODEL_URL);
         state.completeModel = true;
-        console.info(`[Lab] ${COMPLETE_MODEL_URL}: ${nodes} nós, ${meshes} malhas completas.`);
         return true;
       } catch (err) {
         console.warn('[Lab] Modelo completo indisponível; a usar módulos anatómicos:', err?.message || err);
@@ -591,17 +1105,12 @@ export default function render(root) {
         if (!sceneObj || typeof sceneObj.traverse !== 'function') return false;
         bodyGroup.add(sceneObj);
         sceneObj.updateMatrixWorld(true);
-        let nodes = 0;
-        let meshes = 0;
         sceneObj.traverse((node) => {
-          nodes += 1;
           node.visible = true;
           if (node.isMesh) {
-            meshes += 1;
             _registerMesh(node, url);
           }
         });
-        console.info(`[Lab] ${url}: ${nodes} nós, ${meshes} malhas indexadas.`);
         state.subsystems[_subsystemForUrl(url)].add(sceneObj);
         state.loaded.add(url);
         return true;
@@ -677,8 +1186,6 @@ export default function render(root) {
       camera.position.set(0, 1.0, 2.7);
       controls.target.set(0, 1.0, 0);
       controls.update();
-      const size = scaledBox.getSize(new THREE.Vector3());
-      console.log('[FIT]', size);
     }
 
     function fitCompleteModel() {
@@ -698,19 +1205,46 @@ export default function render(root) {
       camera.position.set(0, 1.0, 2.7);
       controls.target.set(0, 1.0, 0);
       controls.update();
-      console.log('[FIT-COMPLETE]', scaledBox.getSize(new THREE.Vector3()));
+    }
+
+    function _meshesForSystem(id) {
+      return state.meshes.filter((mesh) => _systemsForMesh(mesh).includes(id));
+    }
+
+    function _collectionMeshes(id) {
+      const system = SYSTEM_BY_ID[id];
+      const direct = _meshesForSystem(id);
+      if (direct.length || !system?.groups.length || system?.match) return direct;
+      return state.meshes.filter((mesh) => system.groups.includes(mesh.userData.subsystem));
+    }
+
+    function _isMeshRenderedVisible(mesh) {
+      if (!mesh || !mesh.visible || mesh.userData.externalVisceral) return false;
+      let node = mesh.parent;
+      while (node) {
+        if (node.visible === false) return false;
+        node = node.parent;
+      }
+      return true;
+    }
+
+    function _isSystemCurrentlyVisible(id) {
+      if (!state.visibleSystems.has(id)) return false;
+      return _collectionMeshes(id).some((mesh) => _isMeshRenderedVisible(mesh));
+    }
+
+    function _getVisibleSystemCount() {
+      return SYSTEMS.filter((system) => _isSystemCurrentlyVisible(system.id)).length;
     }
 
     function updateAssembly() {
-      const visible = state.completeModel
-        ? SYSTEMS.filter((system) => state.visibleSystems.has(system.id)).length
-        : SYSTEMS.filter((system) => _collectionMeshes(system.id).some((mesh) => mesh.visible)).length;
+      const visible = _getVisibleSystemCount();
       const count = root.querySelector('[data-assembly-count]');
-      const label = root.querySelector('[data-assembly-label]');
-      const fill = root.querySelector('[data-assembly-fill]');
+      const labelEl = root.querySelector('[data-assembly-label]');
+      const fillEl = root.querySelector('[data-assembly-fill]');
       if (count) count.textContent = `${visible} / ${SYSTEMS.length}`;
-      if (label) label.textContent = visible === 1 ? 'sistema visível' : 'sistemas visíveis';
-      if (fill) fill.style.width = `${(visible / SYSTEMS.length) * 100}%`;
+      if (labelEl) labelEl.textContent = visible === 1 ? 'sistema visível' : 'sistemas visíveis';
+      if (fillEl) fillEl.style.width = `${(visible / SYSTEMS.length) * 100}%`;
     }
 
     function _applyVisibility() {
@@ -719,6 +1253,11 @@ export default function render(root) {
         needsRender = true;
         return;
       }
+      SUBSYSTEMS.forEach((item) => {
+        const group = state.subsystems[item.id];
+        if (!group) return;
+        group.visible = SYSTEMS.some((system) => state.visibleSystems.has(system.id) && system.groups.includes(item.id));
+      });
       state.meshes.forEach((mesh) => {
         if (mesh.userData.externalVisceral) {
           mesh.visible = false;
@@ -732,11 +1271,6 @@ export default function render(root) {
           mesh.visible = ids.some((id) => state.visibleSystems.has(id));
         }
       });
-      SUBSYSTEMS.forEach((item) => {
-        const group = state.subsystems[item.id];
-        if (!group) return;
-        group.visible = SYSTEMS.some((system) => state.visibleSystems.has(system.id) && system.groups.includes(item.id));
-      });
       needsRender = true;
     }
 
@@ -745,11 +1279,13 @@ export default function render(root) {
       if (visible) {
         if (id === 'muscular') state.visibleSystems.delete('regions');
         state.visibleSystems.add(id);
-      } else state.visibleSystems.delete(id);
-      if (!visible && state.activeSystem === id) {
-        state.activeSystem = SYSTEMS.find((system) => state.visibleSystems.has(system.id))?.id || 'all';
+      } else {
+        state.visibleSystems.delete(id);
       }
-      if (!visible && state.selectedMesh?.userData?.systemId === id) {
+      if (!visible && state.activeSystem === id) {
+        state.activeSystem = SYSTEMS.find((system) => _isSystemCurrentlyVisible(system.id))?.id || 'all';
+      }
+      if (!visible && state.selectedMesh && _systemsForMesh(state.selectedMesh).includes(id)) {
         const cleared = state.selectedMesh;
         state.selectedMesh = null;
         state.selectedInfo = null;
@@ -763,19 +1299,36 @@ export default function render(root) {
       updateFooter();
     }
 
-    function showOnlySkeleton() {
+    async function showOnlySkeleton() {
+      if (state.mode === 'isolated') _setMode('normal');
       state.visibleSystems = new Set(['skeletal']);
-      state.outlinerExpanded.add('skeletal');
+      state.outlinerExpanded = new Set(['skeletal']);
       state.selectedMesh = null;
       state.selectedInfo = null;
-      selectSystem('skeletal');
+      label.style.display = 'none';
+      await selectSystem('skeletal');
     }
 
-    function showAllSystems() {
+    async function showAllSystems() {
       if (state.mode === 'isolated') _setMode('normal');
-      state.visibleSystems = new Set(SYSTEMS.filter((system) => system.id !== 'regions').map((system) => system.id));
+      if (!state.completeModel) {
+        const missing = SYSTEMS
+          .filter((s) => s.id !== 'regions')
+          .flatMap((s) => _filesForSystem(s.id))
+          .filter((file) => !state.loaded.has(file));
+        const uniqueMissing = [...new Set(missing)];
+        if (uniqueMissing.length) {
+          await Promise.allSettled(uniqueMissing.map((file) => addModel(file)));
+        }
+      }
+      state.visibleSystems = new Set(
+        SYSTEMS
+          .filter((system) => system.id !== 'regions' && _collectionMeshes(system.id).length > 0)
+          .map((system) => system.id)
+      );
       state.outlinerExpanded = new Set(SYSTEMS.map((system) => system.id));
       _applyVisibility();
+      _applyMaterials();
       renderOutliner();
       updateAssembly();
       updateFooter();
@@ -814,7 +1367,6 @@ export default function render(root) {
           mesh.material = _cloneMaterial(base);
           mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
         }
-        const selected = state.selectedMesh === mesh;
         mats.forEach((m, i) => {
           const original = src[i] || src[0];
           if (!m || !original) return;
@@ -852,29 +1404,6 @@ export default function render(root) {
       }
     }
 
-    function _applyExpansion() {
-      const alpha = Math.max(0.06, 1 - (state.expansion / 100) * 0.92);
-      state.meshes.forEach((mesh) => {
-        if (!['muscular', 'skeletal'].includes(mesh.userData.subsystem)) return;
-        if (!mesh.visible) return;
-        const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-        mats.forEach((m) => {
-          if (!m) return;
-          m.transparent = true;
-          m.opacity = alpha;
-          m.depthWrite = false;
-          m.needsUpdate = true;
-        });
-      });
-    }
-
-    function _polygons(mesh) {
-      if (!mesh?.geometry) return 0;
-      const g = mesh.geometry;
-      const n = g.index ? g.index.count : (g.attributes.position ? g.attributes.position.count : 0);
-      return Math.round(n / 3).toLocaleString('pt-PT');
-    }
-
     function _resolveInfo(mesh) {
       const raw = mesh?.name || '';
       const keys = [..._candidateKeys(raw)];
@@ -888,39 +1417,39 @@ export default function render(root) {
           if (idxKey === k || idxKey.startsWith(k) || k.startsWith(idxKey)) return entry;
         }
       }
-      const clean = raw.replace(/[._](r|l|j|o|i|t|g)$/i, '').replace(/(?:_\d+|\.\d+)$/, '').replace(/_/g, ' ').trim();
-      return { name_pt: clean, name_la: clean, name_en: raw, ta2_id: '—', subsystem: mesh?.userData?.subsystem || 'visceral', module: '' };
-    }
-
-    function _renderSubstructureList(meshes) {
-      if (!inspSubstructures) return;
-      const list = state.showAllSubstructures ? meshes : meshes.slice(0, 6);
-      inspSubstructures.innerHTML = list.length
-        ? list.map((mesh, index) => `<button type="button" data-sub-mesh="${index}"><span>◇</span>${_safeText(mesh.name || 'Estrutura')}</button>`).join('')
-        : '<p class="lab-substructures-empty">Sem subestruturas carregadas nesta coleção.</p>';
-      inspSubstructures.querySelectorAll('[data-sub-mesh]').forEach((button) => {
-        button.addEventListener('click', () => {
-          const mesh = list[Number(button.dataset.subMesh)];
-          if (!mesh) return;
-          _showInfo(_resolveInfo(mesh), mesh);
-          focusOnObject(mesh);
-        });
-      });
+      const cleanEn = _stripTechnicalSuffixes(raw);
+      const translatedPt = _translateAnatomyNameToPT(cleanEn);
+      return {
+        name_pt: translatedPt,
+        name_la: cleanEn,
+        name_en: raw,
+        ta2_id: '—',
+        subsystem: mesh?.userData?.subsystem || 'visceral',
+        module: '',
+      };
     }
 
     function _showInfo(info, mesh) {
       const previous = state.selectedMesh;
       state.selectedInfo = info;
       state.selectedMesh = mesh || null;
-      inspName.textContent = info?.name_pt || 'Estrutura';
-      inspBadge.textContent = mesh ? '● Ativo' : '● Inactivo';
+      const displayName = info?.name_pt || (mesh ? _formatMeshName(mesh.name) : 'Nenhuma estrutura selecionada');
+      inspName.textContent = displayName;
+      inspLatin.textContent = info?.name_la && info.name_la !== displayName ? info.name_la : '';
+      inspBadge.textContent = mesh ? '● Ativo' : '● Inativo';
       inspBadge.classList.toggle('is-active', Boolean(mesh));
       inspIcon.innerHTML = `<svg viewBox="0 0 64 64" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2">${SYSTEM_BY_ID[mesh?.userData?.subsystem]?.icon || SYSTEMS[0].icon}</svg>`;
-      const system = mesh ? SYSTEMS.find((item) => item.id === mesh.userData.systemId) : null;
+      const systemId = mesh ? _systemsForMesh(mesh)[0] : null;
+      const system = systemId ? SYSTEM_BY_ID[systemId] : null;
       inspDescription.textContent = mesh
-        ? `${info?.name_pt || 'Estrutura'} — ${system?.description || 'Estrutura anatómica do corpo humano.'}`
-        : 'Selecione uma estrutura no modelo 3D ou numa coleção para ver a descrição anatómica e funcional.';
-      if (previous !== state.selectedMesh && (state.mode === 'xray' || state.mode === 'isolated' || state.transparency)) _applyMaterials();
+        ? `${displayName} — ${system?.description || 'Estrutura anatómica do corpo humano.'}`
+        : 'Selecione uma estrutura no modelo 3D, numa das 9 coleções ou use a pesquisa para começar.';
+      if (state.rightView === 'chat') {
+        chatContextLabel.textContent = _activeContextTitle();
+      }
+      if (previous !== state.selectedMesh && (state.mode === 'xray' || state.mode === 'isolated' || state.transparency)) {
+        _applyMaterials();
+      }
     }
 
     function focusOnObject(mesh) {
@@ -996,13 +1525,14 @@ export default function render(root) {
       if (!q || q.length < 2) return;
       const hits = state.entries.filter((e) => `${e.name_pt} ${e.name_la} ${e.name_en}`.toLowerCase().includes(q)).slice(0, 12);
       hits.forEach((entry) => {
-        const item = _el('button', { textAlign: 'left', padding: '0.35rem 0.45rem', border: 'none', borderRadius: '4px', background: 'rgba(0,210,255,0.05)', color: '#b9cfdf', fontSize: '0.72rem', cursor: 'pointer' }, `${_safeText(entry.name_pt)} · ${_safeText(entry.name_la)}`);
+        const item = _el('button', { type: 'button', class: 'lab-search-hit' }, `${_safeText(entry.name_pt)} · ${_safeText(entry.name_la)}`);
         item.addEventListener('click', async () => {
           if (!state.completeModel) {
             const sub = SUBSYSTEMS.find((s) => entry.module?.includes(`/${s.id}/`));
             if (sub && (!state.loaded.has(sub.files[0]) || !state.subsystems[sub.id].visible)) {
               for (const f of sub.files) await addModel(f);
-              SYSTEMS.filter((system) => system.groups.includes(sub.id)).forEach((system) => state.visibleSystems.add(system.id));
+              const primarySys = SYSTEMS.find((system) => !system.match && system.groups.includes(sub.id));
+              if (primarySys) state.visibleSystems.add(primarySys.id);
               _applyVisibility();
               _applyMaterials();
               renderOutliner();
@@ -1016,16 +1546,18 @@ export default function render(root) {
             if (mesh) break;
           }
           if (!mesh) mesh = state.meshes.find((m) => _sanitizeName(m.name).startsWith(_sanitizeName(entry.name_en || '').slice(0, 8)));
-          if (mesh?.userData?.systemId && !state.visibleSystems.has(mesh.userData.systemId)) {
-            const systemId = mesh.userData.systemId;
-            state.visibleSystems.add(systemId);
-            state.activeSystem = systemId;
-            state.outlinerExpanded.add(systemId);
-            _applyVisibility();
-            _applyMaterials();
-            renderOutliner();
-            updateAssembly();
-            updateFooter();
+          if (mesh) {
+            const sysId = mesh.userData?.systemId || _systemsForMesh(mesh)[0];
+            if (sysId && SYSTEM_BY_ID[sysId] && !state.visibleSystems.has(sysId)) {
+              state.visibleSystems.add(sysId);
+              state.activeSystem = sysId;
+              state.outlinerExpanded.add(sysId);
+              _applyVisibility();
+              _applyMaterials();
+              renderOutliner();
+              updateAssembly();
+              updateFooter();
+            }
           }
           _showInfo(entry, mesh);
           if (mesh) focusOnObject(mesh);
@@ -1057,7 +1589,8 @@ export default function render(root) {
         const sub = SUBSYSTEMS.find((s) => entry.module.includes(`/${s.id}/`));
         if (sub) {
           for (const file of sub.files) await addModel(file);
-          SYSTEMS.filter((system) => system.groups.includes(sub.id)).forEach((system) => state.visibleSystems.add(system.id));
+          const primarySys = SYSTEMS.find((system) => !system.match && system.groups.includes(sub.id));
+          if (primarySys) state.visibleSystems.add(primarySys.id);
           _applyVisibility();
           _applyMaterials();
           renderOutliner();
@@ -1076,37 +1609,27 @@ export default function render(root) {
         const stub = _sanitizeName(target).slice(0, 6);
         mesh = state.meshes.find((item) => _sanitizeName(item.name).includes(stub)) || null;
       }
-      if (mesh?.userData?.systemId && !state.visibleSystems.has(mesh.userData.systemId)) {
-        const systemId = mesh.userData.systemId;
-        state.visibleSystems.add(systemId);
-        state.activeSystem = systemId;
-        state.outlinerExpanded.add(systemId);
-        _applyVisibility();
-        _applyMaterials();
-        renderOutliner();
-        updateAssembly();
-        updateFooter();
+      if (mesh) {
+        const systemId = mesh.userData?.systemId || _systemsForMesh(mesh)[0];
+        if (systemId && SYSTEM_BY_ID[systemId] && !state.visibleSystems.has(systemId)) {
+          state.visibleSystems.add(systemId);
+          state.activeSystem = systemId;
+          state.outlinerExpanded.add(systemId);
+          _applyVisibility();
+          _applyMaterials();
+          renderOutliner();
+          updateAssembly();
+          updateFooter();
+        }
       }
       const info = entry || { name_pt: wanted, name_la: '', name_en: target, ta2_id: '—', subsystem: '' };
       _showInfo(info, mesh);
       searchInput.value = info.name_pt || wanted;
       if (mesh) focusOnObject(mesh);
-      else aiBox.textContent = `Estrutura "${wanted}" não encontrada nos modelos carregados.`;
       return true;
     }
 
     /* ── Outliner das 9 coleções Z-Anatomy ────────────────────────────── */
-    function _meshesForSystem(id) {
-      return state.meshes.filter((mesh) => _systemsForMesh(mesh).includes(id));
-    }
-
-    function _collectionMeshes(id) {
-      const system = SYSTEM_BY_ID[id];
-      const direct = _meshesForSystem(id);
-      if (direct.length || !system?.groups.length) return direct;
-      return state.meshes.filter((mesh) => system.groups.includes(mesh.userData.subsystem));
-    }
-
     function renderOutliner() {
       systemsBox.innerHTML = '';
       const ids = [...SYSTEMS.map((system) => system.id), 'uncategorized'];
@@ -1114,7 +1637,7 @@ export default function render(root) {
         const system = SYSTEM_BY_ID[id];
         const meshes = _collectionMeshes(id);
         if (id === 'uncategorized' && !meshes.length) return;
-        const visible = state.visibleSystems.has(id) && (state.completeModel || meshes.some((mesh) => mesh.visible));
+        const visible = _isSystemCurrentlyVisible(id);
         const rowLabel = system ? `${system.number}. ${system.label}` : 'Outras / Não classificadas';
         const color = system?.color || '#94a3b8';
         const group = _el('div', { class: 'lab-outliner-group' });
@@ -1149,8 +1672,10 @@ export default function render(root) {
           const shown = state.showAllSubstructures ? meshes : meshes.slice(0, 10);
           shown.forEach((mesh) => {
             const row = _el('div', { class: 'lab-outliner-item' });
-            const name = _el('button', { type: 'button', class: 'lab-outliner-item__name' }, _safeText(mesh.name || 'Estrutura'));
-            name.addEventListener('click', () => {
+            const displayLabel = _formatMeshName(mesh.name || 'Estrutura');
+            const nameBtn = _el('button', { type: 'button', class: 'lab-outliner-item__name' }, _safeText(displayLabel));
+            nameBtn.title = displayLabel;
+            nameBtn.addEventListener('click', () => {
               _showInfo(_resolveInfo(mesh), mesh);
               focusOnObject(mesh);
             });
@@ -1161,9 +1686,10 @@ export default function render(root) {
               mesh.visible = !mesh.visible;
               itemEye.textContent = mesh.visible ? '👁' : '🚫';
               needsRender = true;
+              updateAssembly();
               updateFooter();
             });
-            row.append(name, itemEye);
+            row.append(nameBtn, itemEye);
             list.appendChild(row);
           });
           if (!meshes.length) {
@@ -1197,6 +1723,7 @@ export default function render(root) {
             else state.visibleSystems.delete(id);
             _applyVisibility();
             renderOutliner();
+            updateAssembly();
             updateFooter();
             return;
           }
@@ -1207,13 +1734,14 @@ export default function render(root) {
             if (missing.length) {
               for (const file of missing) await addModel(file);
               loadedMissing = true;
-              SYSTEMS
-                .filter((item) => item.groups.some((group) => system.groups.includes(group)))
-                .forEach((item) => state.visibleSystems.add(item.id));
             }
           }
           setSystemVisible(id, shouldShow);
-          if (loadedMissing) _applyMaterials();
+          if (loadedMissing) {
+            _applyMaterials();
+            updateAssembly();
+            updateFooter();
+          }
         });
         systemsBox.appendChild(group);
       });
@@ -1228,9 +1756,6 @@ export default function render(root) {
       state.visibleSystems.add(id);
       if (!state.completeModel) {
         for (const file of _filesForSystem(id)) await addModel(file);
-        SYSTEMS
-          .filter((item) => item.groups.some((group) => system.groups.includes(group)))
-          .forEach((item) => state.visibleSystems.add(item.id));
       }
       if (state.completeModel) _applyVisibility();
       else _applyMaterials();
@@ -1238,11 +1763,14 @@ export default function render(root) {
       updateAssembly();
       updateFooter();
       inspName.textContent = `${system.number}. ${system.label}`;
+      inspLatin.textContent = '';
       inspBadge.textContent = '● Ativo';
       inspBadge.classList.add('is-active');
       inspIcon.innerHTML = `<svg viewBox="0 0 64 64" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2">${system.icon}</svg>`;
       inspDescription.textContent = system.description;
-      aiBox.textContent = `Sistema ${system.label} adicionado ao corpo. Pergunte sobre uma estrutura específica.`;
+      if (state.rightView === 'chat') {
+        chatContextLabel.textContent = _activeContextTitle();
+      }
       needsRender = true;
     }
 
@@ -1264,16 +1792,7 @@ export default function render(root) {
     btnNormal.addEventListener('click', () => _setMode('normal'));
     btnXray.addEventListener('click', () => _setMode('xray'));
     btnIsolate.addEventListener('click', () => _setMode('isolated'));
-    btnHome.addEventListener('click', () => {
-      cameraTransition.startTime = performance.now();
-      cameraTransition.startPos.copy(camera.position);
-      cameraTransition.startLookAt.copy(controls.target);
-      cameraTransition.targetLookAt.set(0, 1.0, 0);
-      cameraTransition.targetPos.set(0, 1.0, 2.7);
-      cameraTransition.active = true;
-      controls.enableDamping = false;
-      needsRender = true;
-    });
+    btnHome.addEventListener('click', () => { resetView(); });
 
     function resetView() {
       cameraTransition.startTime = performance.now();
@@ -1312,10 +1831,9 @@ export default function render(root) {
         const action = button.dataset.quick;
         if (action === 'fullscreen') {
           if (document.fullscreenElement) document.exitFullscreen?.();
-          else center.requestFullscreen?.();
+          else root.requestFullscreen?.();
         } else if (action === 'focus') {
           if (state.selectedMesh) focusOnObject(state.selectedMesh);
-          else aiBox.textContent = 'Selecione primeiro uma estrutura no modelo 3D.';
         } else if (action === 'xray') {
           _setMode('xray');
         } else if (action === 'center') {
@@ -1357,27 +1875,12 @@ export default function render(root) {
       rim.intensity = state.dynamicLighting ? 1.1 : 0.25;
       needsRender = true;
     });
-    right.querySelector('[data-insp-more]')?.addEventListener('click', () => {
-      state.showAllSubstructures = !state.showAllSubstructures;
-      renderOutliner();
-      _renderSubstructureList(state.activeSystem === 'all' ? state.meshes : _collectionMeshes(state.activeSystem));
-    });
 
     function updateFooter() {
-      const modelText = root.querySelector('[data-footer-model]');
-      modelText.textContent = state.completeModel
-        ? 'Corpo anatómico completo carregado'
-        : state.loaded.size > 0
-          ? 'Modelo Z-Anatomy carregado com sucesso!'
-          : 'Falha ao carregar o modelo Z-Anatomy';
-      const visibleTotal = state.meshes.filter((mesh) => mesh.visible).length;
+      const visibleTotal = state.meshes.filter((mesh) => _isMeshRenderedVisible(mesh)).length;
       const total = visibleTotal.toLocaleString('pt-PT');
-      root.querySelectorAll('[data-footer-structures]').forEach((element) => { element.textContent = total; });
-      root.querySelector('[data-topbar-structures]').textContent = `${total} estruturas`;
-      const visibleSystems = state.completeModel
-        ? SYSTEMS.filter((system) => state.visibleSystems.has(system.id)).length
-        : SYSTEMS.filter((system) => _collectionMeshes(system.id).some((mesh) => mesh.visible)).length;
-      root.querySelector('[data-footer-systems]').textContent = String(visibleSystems);
+      const topbarCount = root.querySelector('[data-topbar-structures]');
+      if (topbarCount) topbarCount.textContent = `${total} estruturas`;
     }
 
     /* ── Raycaster + etiqueta flutuante ───────────────────────────────── */
@@ -1389,12 +1892,8 @@ export default function render(root) {
       const rect = canvas.getBoundingClientRect();
       if (!rect.width || !rect.height) return null;
       raycaster.setFromCamera(pointer, camera);
-      const hits = raycaster.intersectObjects(state.meshes.filter((m) => m.visible), true);
-      return hits.find((h) => {
-        let n = h.object;
-        while (n) { if (n.visible === false) return false; n = n.parent; }
-        return true;
-      }) || null;
+      const hits = raycaster.intersectObjects(state.meshes.filter((m) => _isMeshRenderedVisible(m)), true);
+      return hits.find((h) => _isMeshRenderedVisible(h.object)) || null;
     }
 
     function _positionLabel(mesh) {
@@ -1408,7 +1907,9 @@ export default function render(root) {
       label.style.left = `${(v.x * 0.5 + 0.5) * rect.width}px`;
       label.style.top = `${(-v.y * 0.5 + 0.5) * rect.height}px`;
       const info = state.selectedInfo;
-      label.innerHTML = `<strong style="color:#00d2ff">${_safeText(info?.name_pt || 'Estrutura')}</strong><br><span style="font-size:0.72rem;font-style:italic;color:#8fa9bd">${_safeText(info?.name_la || '')}</span>`;
+      const displayPt = info?.name_pt || _formatMeshName(mesh.name);
+      const displayLa = info?.name_la && info.name_la !== displayPt ? info.name_la : '';
+      label.innerHTML = `<strong style="color:#5eead4">${_safeText(displayPt)}</strong>${displayLa ? `<br><span style="font-size:0.72rem;font-style:italic;color:#94a3b8">${_safeText(displayLa)}</span>` : ''}`;
     }
 
     let lastHoverAt = 0;
@@ -1422,7 +1923,9 @@ export default function render(root) {
       const hit = _pick();
       if (!hit) { label.style.display = 'none'; return; }
       const info = _resolveInfo(hit.object);
-      label.innerHTML = `<strong style="color:#00d2ff">${_safeText(info?.name_pt || 'Estrutura')}</strong><br><span style="font-size:0.72rem;font-style:italic;color:#8fa9bd">${_safeText(info?.name_la || '')}</span>`;
+      const displayPt = info?.name_pt || _formatMeshName(hit.object.name);
+      const displayLa = info?.name_la && info.name_la !== displayPt ? info.name_la : '';
+      label.innerHTML = `<strong style="color:#5eead4">${_safeText(displayPt)}</strong>${displayLa ? `<br><span style="font-size:0.72rem;font-style:italic;color:#94a3b8">${_safeText(displayLa)}</span>` : ''}`;
       label.style.display = 'block';
       label.style.left = `${event.clientX - rect.left + 12}px`;
       label.style.top = `${event.clientY - rect.top + 12}px`;
@@ -1444,43 +1947,125 @@ export default function render(root) {
       focusOnObject(hit.object);
     });
 
-    /* ── Chat / IA ────────────────────────────────────────────────────── */
-    async function ask(prompt) {
-      const question = String(prompt || '').trim();
-      if (!question) return;
-      aiBox.innerHTML = '<em style="color:#5d8ba8">A consultar o CRIZA AI...</em>';
+    /* ── Chat Tutor Médico (isolado no Laboratório 3D, sem fallbacks falsos) */
+    async function ask(rawPrompt, { displayLabel } = {}) {
+      const question = String(rawPrompt || '').trim();
+      if (!question || state.chatLoading) return;
+
+      const userVisibleText = String(displayLabel || question).trim();
+      const historyForApi = state.chatMessages
+        .filter((item) => !item.isError && item.content)
+        .slice(-10)
+        .map((item) => ({ role: item.role, content: item.content }));
+
+      state.chatMessages.push({ role: 'user', content: userVisibleText });
+      state.chatLoading = true;
+      setRightView('chat');
+      renderChatMessages();
+
       const info = state.selectedInfo;
-      const context = info
-        ? `Contexto anatómico — Estrutura: ${info.name_pt}; Nome em Latim (Terminologia Anatomica): ${info.name_la}; Código TA2: ${info.ta2_id || 'n/d'}; Subsistema: ${SUBSYSTEM_LABEL[info.subsystem] || info.subsystem || 'geral'}.\n\nResponde em Português de Portugal, com rigor anatómico e clínico, de forma clara e didática.\n\nPergunta do utilizador: ${question}`
-        : `Responde em Português de Portugal, com rigor clínico e de forma clara.\n\nPergunta do utilizador: ${question}`;
+      const activeSysLabel = SYSTEM_LABEL[state.selectedMesh ? _systemsForMesh(state.selectedMesh)[0] : state.activeSystem] || '';
+      const anatomyContext = info || activeSysLabel
+        ? {
+            structure_pt: info?.name_pt || '',
+            structure_la: info?.name_la || '',
+            ta2_id: info?.ta2_id || '',
+            subsystem: info?.subsystem ? (SUBSYSTEM_LABEL[info.subsystem] || info.subsystem) : '',
+            system_label: activeSysLabel,
+          }
+        : null;
+
+      const systemInstruction =
+        'És o Coordenador Clínico e Tutor Médico do CRIZA AI no Laboratório Anatómico 3D. ' +
+        'Comunica exclusivamente em Português de Portugal de forma natural, empática e com rigor clínico e anatómico. ' +
+        'Responde naturalmente a qualquer pergunta do estudante (incluindo saudações, dúvidas sobre quem és ou pedidos de orientação de estudo), ' +
+        'utilizando o contexto da estrutura 3D selecionada quando for relevante para a pergunta. ' +
+        'Formata respostas técnicas em Markdown limpo, sem frases enlatadas e sem repetir instruções do sistema.';
+
       try {
-        const result = await sendChatMessage(context, 'criza-lab', null, 120000);
-        let text = result?.response || result?.message || (typeof result === 'string' ? result : '');
-        text = String(text || '').trim();
-        if (!text || /não consegui obter uma resposta do modelo/i.test(text)) {
-          text = 'O modelo não devolveu uma resposta neste momento. Tente novamente dentro de alguns instantes.';
+        const result = await sendChatMessage(question, state.labConversationId, historyForApi, 120000, {
+          systemInstruction,
+          anatomyContext,
+          agentName: 'Tutor Médico',
+        });
+        const text = String(result?.response || result?.message || (typeof result === 'string' ? result : '') || '').trim();
+        if (!text) {
+          throw new Error('O servidor não devolveu uma resposta válida do modelo Gemini.');
         }
-        const html = _safeText(text).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/\n/g, '<br>');
-        const agent = result?.metadata?.agent_name || 'CRIZA AI';
-        aiBox.innerHTML = `<div style="color:#00d2ff;font-size:0.7rem;margin-bottom:0.35rem">${_safeText(agent)}</div><div>${html}</div>`;
+        const agentName = result?.metadata?.agent_name || 'Tutor Médico';
+        state.chatMessages.push({ role: 'assistant', agentName, content: text });
       } catch (err) {
-        console.error('[Lab] Erro ao consultar IA:', err);
-        aiBox.innerHTML = `<span style="color:#ff8b8b">Não foi possível contactar o CRIZA AI. ${_safeText(err?.message || '')}</span>`;
+        console.error('[Lab] Erro ao consultar Tutor Médico:', err);
+        state.chatMessages.push({
+          role: 'assistant',
+          agentName: 'Tutor Médico',
+          isError: true,
+          content: err?.message || 'Erro de ligação ao contactar o Tutor Médico.',
+        });
+      } finally {
+        state.chatLoading = false;
+        renderChatMessages();
       }
     }
 
-    sendBtn.addEventListener('click', () => { const v = chatInput.value; chatInput.value = ''; ask(v); });
-    chatInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { const v = chatInput.value; chatInput.value = ''; ask(v); } });
-    btnExplain.addEventListener('click', () => ask('Explica esta estrutura anatómica de forma clara e didática.'));
-    btnFunction.addEventListener('click', () => ask('Qual é a função principal desta estrutura anatómica?'));
-    btnQuiz.addEventListener('click', () => ask('Cria um quiz prático de 3 perguntas sobre esta estrutura anatómica.'));
+    function submitPrompt() {
+      const value = chatInput.value.trim();
+      if (!value) return;
+      chatInput.value = '';
+      ask(value);
+    }
+
+    sendBtn.addEventListener('click', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      submitPrompt();
+    });
+    chatInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        e.stopPropagation();
+        submitPrompt();
+      }
+    });
+
+    btnExplain.addEventListener('click', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      const target = _activeContextTitle();
+      ask(
+        `Explica detalhadamente a anatomia e as relações principais de: ${target}.`,
+        { displayLabel: `Explicar estrutura: ${target}` }
+      );
+    });
+    btnFunction.addEventListener('click', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      const target = _activeContextTitle();
+      ask(
+        `Qual é a função principal e a relevância clínica de: ${target}?`,
+        { displayLabel: `Função principal: ${target}` }
+      );
+    });
+    btnQuiz.addEventListener('click', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      const target = _activeContextTitle();
+      ask(
+        `Cria um quiz prático de 3 perguntas com respostas comentadas sobre: ${target}.`,
+        { displayLabel: `Quiz prático 3D: ${target}` }
+      );
+    });
 
     /* ── Voz (Web Speech API, pt-PT) ──────────────────────────────────── */
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (SR) {
       micBtn.title = 'Perguntar por voz (pt-PT)';
-      micBtn.addEventListener('click', () => {
+      micBtn.addEventListener('click', (event) => {
+        event.preventDefault();
+        event.stopPropagation();
         if (state.listening) { state.recognition?.stop(); return; }
+        voiceEngine.stopListening();
+        voiceEngine.stopSpeaking();
         try {
           const rec = new SR();
           rec.lang = 'pt-PT';
@@ -1489,8 +2074,9 @@ export default function render(root) {
           state.recognition = rec;
           rec.onstart = () => {
             state.listening = true;
-            micBtn.textContent = '🔴';
-            micBtn.style.animation = 'pulse 1s infinite';
+            micBtn.innerHTML = MIC_STOP_SVG;
+            micBtn.classList.add('is-listening');
+            micBtn.title = 'Parar gravação';
             voiceHint.style.display = 'block';
             voiceHint.textContent = 'A ouvir...';
           };
@@ -1503,8 +2089,9 @@ export default function render(root) {
           rec.onerror = (ev) => { voiceHint.textContent = `Erro de voz: ${ev.error}`; };
           rec.onend = () => {
             state.listening = false;
-            micBtn.textContent = '🎤';
-            micBtn.style.animation = '';
+            micBtn.innerHTML = MIC_ICON_SVG;
+            micBtn.classList.remove('is-listening');
+            micBtn.title = 'Perguntar por voz (pt-PT)';
             setTimeout(() => { voiceHint.style.display = 'none'; }, 1400);
           };
           rec.start();
@@ -1519,20 +2106,20 @@ export default function render(root) {
 
     /* ── Resize + loop ────────────────────────────────────────────────── */
     function _resize() {
-      const rect = canvas.getBoundingClientRect();
-      const w = Math.max(1, Math.round(rect.width || center.clientWidth || 800));
-      const h = Math.max(1, Math.round(rect.height || center.clientHeight || 600));
+      const rect = canvasStage.getBoundingClientRect();
+      const w = Math.max(1, Math.round(rect.width || root.clientWidth || window.innerWidth || 800));
+      const h = Math.max(1, Math.round(rect.height || root.clientHeight || window.innerHeight || 600));
       renderer.setSize(w, h, false);
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       needsRender = true;
     }
     const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(_resize) : null;
-    ro?.observe(center);
+    ro?.observe(canvasStage);
     window.addEventListener('resize', _resize);
     _resize();
 
-    function animate(time) {
+    function animate() {
       if (state.disposed) return;
       requestAnimationFrame(animate);
       if (cameraTransition.active) {

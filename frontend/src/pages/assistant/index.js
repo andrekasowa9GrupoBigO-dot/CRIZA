@@ -151,6 +151,49 @@ function resolveGreetingName() {
 }
 
 const CONVERSATIONS_KEY = 'criza.assistant.conversations';
+const HAS_CONVERSATION_KEY = 'criza.assistant.hasConversation';
+const LAST_CHAT_VIEW_KEY = 'criza.assistant.chatView';
+
+function hasExistingConversation() {
+  if (conversationStore.getState().messages.length > 0) return true;
+  if (listConversations().some((item) => item.title && item.title !== 'Nova conversa')) return true;
+  try {
+    return localStorage.getItem(HAS_CONVERSATION_KEY) === 'true';
+  } catch (_) {
+    return false;
+  }
+}
+
+function markHasConversation() {
+  try {
+    localStorage.setItem(HAS_CONVERSATION_KEY, 'true');
+  } catch (_) {}
+}
+
+function clearConversationPresenceIfEmpty() {
+  if (conversationStore.getState().messages.length > 0) return;
+  if (listConversations().some((item) => item.title && item.title !== 'Nova conversa')) return;
+  try {
+    localStorage.removeItem(HAS_CONVERSATION_KEY);
+    localStorage.removeItem(LAST_CHAT_VIEW_KEY);
+  } catch (_) {}
+}
+
+function savePreferredChatView(mode) {
+  if (mode !== 'text' && mode !== 'split') return;
+  try {
+    localStorage.setItem(LAST_CHAT_VIEW_KEY, mode);
+  } catch (_) {}
+}
+
+function getPreferredChatView() {
+  try {
+    const saved = localStorage.getItem(LAST_CHAT_VIEW_KEY);
+    return saved === 'split' ? 'split' : 'text';
+  } catch (_) {
+    return 'text';
+  }
+}
 
 function renameConversation(id, title) {
   const nextTitle = String(title || '').trim();
@@ -175,29 +218,35 @@ function feedbackAgentFor(result, outputs, selectedAgent) {
   return 'global';
 }
 
-const THUMB_UP_PATH = 'M7 10v10H4V10h3Zm3 0 4-7c1.1 0 2 .9 2 2 0 .4-.1.8-.3 1.1L14 9h5c1.1 0 2 .9 2 2l-1.4 7c-.2 1-1 1.7-2 1.7H10V10Z';
-const THUMB_DOWN_PATH = 'M7 14V4H4v10h3Zm3 0 4 7c1.1 0 2-.9 2-2 0-.4-.1-.8-.3-1.1L14 15h5c1.1 0 2-.9 2-2l-1.4-7c-.2-1-1-1.7-2-1.7H10V14Z';
+const SPEAKER_ICON = '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>';
+const STOP_SPEAK_ICON = '<rect x="6" y="6" width="12" height="12" rx="2.5"/>';
+const COPY_ICON = '<rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>';
+const CHECK_ICON = '<polyline points="20 6 9 17 4 12"/>';
+const THUMB_UP_ICON = '<path d="M7 10v12"/><path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/>';
+const THUMB_DOWN_ICON = '<path d="M17 14V2"/><path d="M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z"/>';
+const SEND_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>';
+const STOP_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" class="stop-icon"/></svg>';
 
-function makeIconButton(className, label, path) {
+function makeIconButton(className, label, svgMarkup) {
   const button = document.createElement('button');
   button.type = 'button';
   button.className = className;
   button.title = label;
   button.setAttribute('aria-label', label);
-  button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>`;
+  button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${svgMarkup}</svg>`;
   return button;
 }
 
-function attachFeedbackControls(element, feedback) {
+function attachFeedbackControls(container, feedback, hostElement = container) {
   const actions = document.createElement('div');
   actions.className = 'feedback-actions';
 
-  const like = makeIconButton('feedback-icon feedback-like', 'Resposta útil', THUMB_UP_PATH);
-  const dislike = makeIconButton('feedback-icon feedback-dislike', 'Corrigir resposta', THUMB_DOWN_PATH);
+  const like = makeIconButton('feedback-icon feedback-like', 'Resposta útil', THUMB_UP_ICON);
+  const dislike = makeIconButton('feedback-icon feedback-dislike', 'Corrigir resposta', THUMB_DOWN_ICON);
   const status = document.createElement('span');
   status.className = 'feedback-status';
   actions.append(like, dislike, status);
-  element.append(actions);
+  container.append(actions);
 
   let resolved = false;
   let correctionBox = null;
@@ -206,7 +255,7 @@ function attachFeedbackControls(element, feedback) {
     resolved = true;
     like.disabled = true;
     dislike.disabled = true;
-    element.classList.add(className);
+    hostElement.classList.add(className);
     status.textContent = message;
     correctionBox?.remove();
     correctionBox = null;
@@ -257,7 +306,7 @@ function attachFeedbackControls(element, feedback) {
     cancel.textContent = 'Cancelar';
 
     correctionBox.append(textarea, confirm, cancel);
-    element.append(correctionBox);
+    hostElement.append(correctionBox);
     textarea.focus();
 
     confirm.addEventListener('click', () => {
@@ -370,61 +419,95 @@ function appendAssistantMessage(messages, { agentName, text, disclaimer, badge, 
 
   appendAnatomyCard(assistantMessage, uiActions);
 
+  const messageGroup = document.createElement('div');
+  messageGroup.className = 'chat-message-group assistant';
+  messageGroup.append(assistantMessage);
+
+  const footerBar = document.createElement('div');
+  footerBar.className = 'assistant-footer-actions';
+
   const actions = document.createElement('div');
   actions.className = 'assistant-actions';
-  attachMessageActions(actions, text);
-  if (actions.childElementCount) assistantMessage.append(actions);
+  const startSpeakingUi = attachMessageActions(actions, text);
+  if (actions.childElementCount) footerBar.append(actions);
 
-  if (feedback) attachFeedbackControls(assistantMessage, feedback);
+  if (feedback) {
+    if (actions.childElementCount) {
+      const divider = document.createElement('span');
+      divider.className = 'assistant-actions__divider';
+      divider.setAttribute('aria-hidden', 'true');
+      footerBar.append(divider);
+    }
+    attachFeedbackControls(footerBar, feedback, messageGroup);
+  }
 
-  messages.append(assistantMessage);
-  return assistantMessage;
+  if (footerBar.childElementCount) messageGroup.append(footerBar);
+  if (startSpeakingUi) messageGroup._startSpeakingUi = startSpeakingUi;
+
+  messages.append(messageGroup);
+  return messageGroup;
 }
 
 function attachMessageActions(container, text) {
   const cleanText = String(text || '').trim();
-  if (!cleanText) return;
+  if (!cleanText) return null;
+
+  let startSpeakingUi = null;
 
   if (canSpeak(cleanText)) {
     const listen = makeIconButton(
       'message-icon listen-button',
       'Ouvir resposta',
-      'M4 9h4l5-4v14l-5-4H4V9Zm13-1c1.2 1 2 2.5 2 4s-.8 3-2 4',
+      SPEAKER_ICON,
     );
+    let isReading = false;
+    let unsubscribe = null;
+
+    const setSpeakingUi = (active) => {
+      isReading = Boolean(active);
+      listen.classList.toggle('is-active', isReading);
+      listen.classList.toggle('is-speaking', isReading);
+      listen.title = isReading ? 'Parar leitura' : 'Ouvir resposta';
+      listen.setAttribute('aria-label', isReading ? 'Parar leitura' : 'Ouvir resposta');
+      listen.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${isReading ? STOP_SPEAK_ICON : SPEAKER_ICON}</svg>`;
+    };
+
+    const reset = () => {
+      unsubscribe?.();
+      unsubscribe = null;
+      setSpeakingUi(false);
+    };
+
+    startSpeakingUi = () => {
+      unsubscribe?.();
+      setSpeakingUi(true);
+      unsubscribe = voiceStore.subscribe((state) => {
+        if (!listen.isConnected || state.status !== VoiceStates.SPEAKING) {
+          reset();
+        }
+      });
+    };
+
     listen.addEventListener('click', async () => {
-      if (!('speechSynthesis' in window)) {
+      if (!('speechSynthesis' in window) && !voiceStore.getState().voiceProfileId) {
         listen.title = 'Voz não suportada';
         listen.disabled = true;
         return;
       }
-      let started = false;
-      const unsubscribe = voiceStore.subscribe((state) => {
-        if (started && state.status !== VoiceStates.SPEAKING) {
-          listen.title = 'Ouvir resposta';
-          listen.classList.remove('is-active');
-          started = false;
-          unsubscribe();
-        }
-      });
-      const reset = () => {
-        if (!started) return;
-        listen.title = 'Ouvir resposta';
-        listen.classList.remove('is-active');
-        started = false;
-        unsubscribe();
-      };
+      if (isReading) {
+        voiceEngine.stopSpeaking();
+        reset();
+        return;
+      }
+      voiceEngine.stopSpeaking();
+      startSpeakingUi();
       try {
-        voiceStore.setStatus(VoiceStates.SPEAKING);
-        listen.title = 'A ouvir…';
-        listen.classList.add('is-active');
-        started = true;
         await voiceEngine.speak(cleanText);
         if (voiceStore.getState().status !== VoiceStates.SPEAKING) reset();
       } catch (error) {
+        reset();
         listen.title = 'Falha ao reproduzir';
         voiceStore.setError(error);
-        started = false;
-        unsubscribe();
       }
     });
     container.append(listen);
@@ -433,7 +516,7 @@ function attachMessageActions(container, text) {
   const copy = makeIconButton(
     'message-icon copy-button',
     'Copiar resposta',
-    'M9 9h10v11H9V9Zm-4 6H4V4h11v3',
+    COPY_ICON,
   );
   copy.addEventListener('click', async () => {
     try {
@@ -450,15 +533,18 @@ function attachMessageActions(container, text) {
       }
       copy.title = 'Copiado!';
       copy.classList.add('is-copied');
+      copy.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${CHECK_ICON}</svg>`;
       window.setTimeout(() => {
         copy.title = 'Copiar resposta';
         copy.classList.remove('is-copied');
+        copy.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${COPY_ICON}</svg>`;
       }, 1400);
     } catch (_) {
       copy.title = 'Não foi possível copiar';
     }
   });
   container.append(copy);
+  return startSpeakingUi;
 }
 
 function appendAnatomyCard(container, actions) {
@@ -517,7 +603,10 @@ export default function renderAssistant(rootElement) {
       </section>
 
       <div class="assistant-workspace" data-workspace hidden>
-        <button type="button" class="assistant-topbar-tab" data-topbar-tab hidden aria-label="Mostrar barra de controlos">Mostrar controlos <span aria-hidden="true">▲</span></button>
+        <button type="button" class="assistant-topbar-tab" data-topbar-tab aria-label="Mostrar barra de controlos">
+          <span>Controlos</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
         <header class="assistant-topbar">
           <div class="assistant-topbar__tools">
             <button type="button" class="assistant-tool" data-new-chat title="Nova conversa">+ Nova</button>
@@ -530,7 +619,9 @@ export default function renderAssistant(rootElement) {
           </div>
           <div class="assistant-topbar__side">
             <button type="button" class="assistant-switch" data-change-mode>Trocar modo</button>
-            <button type="button" class="assistant-topbar__collapse" data-topbar-toggle aria-expanded="true" title="Recolher barra" aria-label="Recolher barra">▲</button>
+            <button type="button" class="assistant-topbar__collapse" data-topbar-toggle aria-expanded="false" title="Recolher barra" aria-label="Recolher barra">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg>
+            </button>
           </div>
           <div class="assistant-popover assistant-sessions" data-sessions-panel hidden>
             <div class="assistant-popover__section">
@@ -570,7 +661,9 @@ export default function renderAssistant(rootElement) {
               <header class="chat-fixed-header">
                 <div class="chat-header-title">
                   <strong data-chat-name title="Duplo clique para renomear">Nova conversa</strong>
-                  <button type="button" class="chat-rename-button" data-rename-chat title="Renomear conversa" aria-label="Renomear conversa">✎</button>
+                  <button type="button" class="chat-rename-button" data-rename-chat title="Renomear conversa" aria-label="Renomear conversa">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>
+                  </button>
                 </div>
               </header>
               <div class="chat-body chat-messages-area">
@@ -634,7 +727,7 @@ export default function renderAssistant(rootElement) {
                   </select>
                 </div>
               </div>
-              <button class="assistant-send" type="submit" data-send-button aria-label="Enviar mensagem">Enviar <span aria-hidden="true">→</span></button>
+              <button class="assistant-send" type="submit" data-send-button aria-label="Enviar mensagem" title="Enviar mensagem">${SEND_ICON}</button>
             </div>
             <div class="assistant-composer__hint" hidden><span data-voice-fallback></span></div>
           </form>
@@ -696,16 +789,16 @@ export default function renderAssistant(rootElement) {
 
   greetingName.textContent = resolveGreetingName();
 
-  let topbarCollapsed = false;
+  let topbarCollapsed = true;
   const setTopbarCollapsed = (collapsed) => {
     topbarCollapsed = Boolean(collapsed);
     page.dataset.topbarCollapsed = String(topbarCollapsed);
     topbarTab.hidden = !topbarCollapsed;
-    topbarToggle.textContent = topbarCollapsed ? '▼' : '▲';
     topbarToggle.title = topbarCollapsed ? 'Expandir barra' : 'Recolher barra';
     topbarToggle.setAttribute('aria-expanded', String(!topbarCollapsed));
     if (topbarCollapsed) sessionsPanel.hidden = true;
   };
+  setTopbarCollapsed(true);
   topbarToggle.addEventListener('click', () => setTopbarCollapsed(!topbarCollapsed));
   topbarTab.addEventListener('click', () => setTopbarCollapsed(false));
 
@@ -727,6 +820,7 @@ export default function renderAssistant(rootElement) {
     page.dataset.view = mode;
     welcome.hidden = mode !== 'welcome';
     workspace.hidden = mode === 'welcome';
+    savePreferredChatView(mode);
     viewButtons.forEach((button) => {
       const active = button.dataset.viewMode === mode;
       button.classList.toggle('is-active', active);
@@ -811,9 +905,7 @@ export default function renderAssistant(rootElement) {
     sendButton.classList.toggle('is-cancelling', isBusy);
     sendButton.title = isBusy ? 'Cancelar resposta' : 'Enviar mensagem';
     sendButton.setAttribute('aria-label', isBusy ? 'Cancelar resposta' : 'Enviar mensagem');
-    sendButton.innerHTML = isBusy
-      ? '<span class="stop-icon" aria-hidden="true">■</span> Parar'
-      : 'Enviar <span aria-hidden="true">→</span>';
+    sendButton.innerHTML = isBusy ? STOP_ICON : SEND_ICON;
   };
 
   const appendCancelledNote = (message) => {
@@ -876,6 +968,7 @@ export default function renderAssistant(rootElement) {
     bubble.className = 'chat-message user';
     bubble.textContent = text;
     chatMessages.append(bubble);
+    markHasConversation();
     touchConversation(sessionId, text);
     updateChatHeader();
     renderSessions();
@@ -955,6 +1048,7 @@ export default function renderAssistant(rootElement) {
     removeConversation(id);
     try { await clearSessionHistory(id); } catch (_) {}
     if (id === sessionId) {
+      conversationStore.clear();
       sessionId = createSessionId();
       storeSessionId(sessionId);
       chatMessages.innerHTML = '';
@@ -962,6 +1056,7 @@ export default function renderAssistant(rootElement) {
       setTyping(false);
       syncEmptyState();
     }
+    clearConversationPresenceIfEmpty();
     updateChatHeader();
     renderSessions();
   };
@@ -1006,6 +1101,7 @@ export default function renderAssistant(rootElement) {
 
   const renderHistory = (messages) => {
     if (!Array.isArray(messages) || !messages.length) return;
+    markHasConversation();
     chatMessages.innerHTML = '';
     messages.forEach((item) => {
       if (item.role === 'user') {
@@ -1024,6 +1120,7 @@ export default function renderAssistant(rootElement) {
         });
       }
     });
+    ensureActiveView(getPreferredChatView());
     scrollMessages();
     syncEmptyState();
   };
@@ -1107,7 +1204,7 @@ export default function renderAssistant(rootElement) {
       : MASTER_AGENT_SHORT;
 
     updateAgentLabel(agentName);
-    appendAssistantMessage(chatMessages, {
+    const messageGroup = appendAssistantMessage(chatMessages, {
       agentName,
       text: result.response,
       disclaimer: '',
@@ -1132,9 +1229,16 @@ export default function renderAssistant(rootElement) {
       onTypeStart: (stop) => { cancelTyping = stop; isTypingResponse = true; },
       onTypeDone: () => { cancelTyping = null; isTypingResponse = false; finishResponse(); },
     });
+    markHasConversation();
     conversationStore.addMessage('assistant', result.response);
     scrollMessages();
-    if (shouldSpeak) speak(result.response);
+    if (shouldSpeak && canSpeak(result.response) && voiceStore.getState().ttsEnabled) {
+      voiceEngine.stopSpeaking();
+      messageGroup._startSpeakingUi?.();
+      speak(result.response);
+    } else if (shouldSpeak) {
+      speak(result.response);
+    }
   };
 
   window.addEventListener('criza:voice-user-message', (event) => {
@@ -1473,7 +1577,8 @@ export default function renderAssistant(rootElement) {
       userMessage.append(textNode);
     }
     chatMessages.append(userMessage);
-    if (text) touchConversation(sessionId, text);
+    markHasConversation();
+    touchConversation(sessionId, text || 'Análise de imagem médica');
     updateChatHeader();
     renderSessions();
     conversationStore.addMessage('user', text || 'Análise de imagem médica');
@@ -1505,7 +1610,7 @@ export default function renderAssistant(rootElement) {
         const agentResponse = String(result.response || '');
         updateAgentLabel(agentName);
         setTyping(false);
-        appendAssistantMessage(chatMessages, {
+        const messageGroup = appendAssistantMessage(chatMessages, {
           agentName,
           text: agentResponse,
           disclaimer: metadata.disclaimer || metadata.limitations || '',
@@ -1522,6 +1627,10 @@ export default function renderAssistant(rootElement) {
         });
         conversationStore.addMessage('assistant', result.response);
         scrollMessages();
+        if (canSpeak(result.response) && voiceStore.getState().ttsEnabled) {
+          voiceEngine.stopSpeaking();
+          messageGroup._startSpeakingUi?.();
+        }
         speak(result.response);
       } else {
         const result = await askMultiAgentRealtime({
@@ -1562,14 +1671,19 @@ export default function renderAssistant(rootElement) {
     messageInput.value = pendingPrompt;
     resizeComposer();
     composer.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-  } else if (getSelectedAgent()) {
-    setView('text');
+  } else if (hasExistingConversation() || getSelectedAgent()) {
+    setView(getPreferredChatView());
   }
 
   rootElement._crizaAbortAssistant = () => {
+    isCancelled = true;
+    requestController?.abort?.();
+    requestController = null;
     pageEvents.abort();
     unsubscribeVoiceUi();
     cancelTypewriters();
+    voiceEngine.stopListening();
+    voiceEngine.stopSpeaking();
     disposeVoice?.();
   };
 }

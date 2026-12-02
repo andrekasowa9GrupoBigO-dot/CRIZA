@@ -1,14 +1,13 @@
 export const NAV_LINKS = [
-  { label: 'Início', href: '#inicio' },
-  { label: 'Plataforma', href: '#sobre' },
-  { label: 'Funcionalidades', href: '#ia-especializada' },
-  { label: 'Como funciona', href: '#como-funciona' },
-  { label: 'Sobre', href: '#para-quem' },
+  { label: 'Especialidades', href: '#ia-especializada' },
+  { label: 'Academia', href: '#academia' },
+  { label: 'Casos Clínicos', href: '#casos-clinicos' },
+  { label: 'Como Funciona', href: '#como-funciona' },
 ];
 
 export const HERO_CONTENT = {
   kicker: 'UMA NOVA FORMA DE APRENDER MEDICINA.',
-  title: 'Conhecimento médico. Inteligência sem limites.',
+  title: 'Aprender medicina, com inteligência aplicada',
   description:
     'A CRIZA AI combina inteligência artificial, conhecimento científico e experiências interactivas para transformar a forma como os estudantes de Medicina aprendem, exploram e desenvolvem o raciocínio clínico.',
   primaryCta: 'Começar gratuitamente',
@@ -20,294 +19,289 @@ export const HERO_CONTENT = {
   ],
 };
 
-export const ABOUT_CONTENT = {
-  eyebrow: 'Sobre a CRIZA AI',
-  title: 'Mais do que uma ferramenta. Um novo ambiente de aprendizagem médica.',
-  lead: 'Estudar Medicina exige integrar anatomia tridimensional, fisiopatologia, farmacologia e tomada de decisão clínica sob pressão. A CRIZA AI reúne esses pilares numa única plataforma desenhada para o estudo autónomo e estruturado.',
-  pillars: [
-    {
-      index: '01',
-      title: 'Propósito pedagógico claro',
-      body: 'Organizar o estudo médico em torno do raciocínio clínico, ligando teoria, visualização espacial 3D e prática guiada num fluxo contínuo.',
-    },
-    {
-      index: '02',
-      title: 'Arquitectura multiagente especializada',
-      body: 'Em vez de uma única resposta genérica, um Coordenador Clínico articula agentes médicos dedicados por domínio científico.',
-    },
-    {
-      index: '03',
-      title: 'Rigor e transparência académica',
-      body: 'Concebida especificamente para formação médica e revisão de conteúdos, mantendo sempre a distinção face à prática clínica real.',
-    },
+export const MASTER_AGENT = {
+  name: 'Coordenador Clínico',
+  role: 'Agente Orquestrador',
+  description:
+    'Analisa cada questão clínica, activa os especialistas relevantes em paralelo e sintetiza uma resposta estruturada com rigor científico.',
+  capabilities: [
+    'Orquestração paralela',
+    'RAG documental indexado',
+    'Memória de sessão',
+    'Texto e voz em tempo real',
   ],
 };
 
-export const MASTER_AGENT = {
-  name: 'Coordenador Clínico',
-  role: 'Agente Orquestrador (Master Agent)',
-  description:
-    'Analisa a pergunta do estudante, define subtarefas por área médica, consulta os especialistas relevantes em paralelo e sintetiza uma resposta clínica coerente e estruturada.',
-  capabilities: [
-    'Orquestração multiagente',
-    'Sistema RAG com documentos indexados',
-    'Memória persistente de sessão',
-    'Interacção por texto e voz em tempo real',
-  ],
-};
+export const SPECIALIST_FILTERS = [
+  { id: 'all', label: 'Todos' },
+  { id: 'basic', label: 'Ciências Básicas' },
+  { id: 'clinical', label: 'Clínica & Diagnóstico' },
+];
 
 export const SPECIALISTS = [
   {
-    id: 'tutor',
-    name: 'Tutor Médico',
-    domain: 'Didática & Estudo',
-    summary: 'Explica mecanismos médicos passo a passo, cria resumos orientados ao exame e adapta a profundidade ao ano académico.',
-    samplePrompt: 'Explica a regulação da pressão arterial pelo sistema renina-angiotensina-aldosterona passo a passo.',
-  },
-  {
-    id: 'research',
-    name: 'Investigação Científica',
-    domain: 'Evidência & Literatura',
-    summary: 'Foca-se em fisiopatologia, diretrizes clínicas, evidência científica e leitura crítica de conteúdos indexados.',
-    samplePrompt: 'Compara os critérios diagnósticos actuais da insuficiência cardíaca com fração de ejeção preservada.',
-  },
-  {
     id: 'anatomy',
     name: 'Anatomia e Fisiologia',
+    shortName: 'Anatomia',
+    icon: 'heart',
     domain: 'Morfologia & TA2',
-    summary: 'Correlaciona estruturas anatómicas, terminologia TA2 em Latim e relações espaciais com o Laboratório 3D.',
+    category: 'basic',
+    featured: true,
+    summary: 'Relaciona estruturas anatómicas, terminologia TA2 e fisiologia com o Laboratório 3D.',
     samplePrompt: 'Descreve as relações anatómicas do nervo vago no mediastino superior.',
-  },
-  {
-    id: 'clinical_skills',
-    name: 'Competências Clínicas',
-    domain: 'Semiologia & Exame',
-    summary: 'Orienta anamnese dirigida, exame físico sistematizado, auscultação e reconhecimento precoce de sinais de alarme.',
-    samplePrompt: 'Como estruturar a anamnese e o exame físico perante dor torácica aguda?',
-  },
-  {
-    id: 'pharmacology',
-    name: 'Farmacologia',
-    domain: 'Terapêutica & Segurança',
-    summary: 'Detalha mecanismos de acção, farmacocinética, contraindicações, efeitos adversos e interacções medicamentosas.',
-    samplePrompt: 'Qual a diferença farmacocinética e clínica entre IECA e bloqueadores dos canais de cálcio?',
-  },
-  {
-    id: 'obstetrics',
-    name: 'Obstetrícia',
-    domain: 'Saúde Materno-Fetal',
-    summary: 'Cobre vigilância pré-natal, fisiologia da gestação, trabalho de parto, puerpério e urgências obstétricas.',
-    samplePrompt: 'Quais são os critérios de gravidade da pré-eclâmpsia e a conduta inicial?',
-  },
-  {
-    id: 'pathology',
-    name: 'Patologia',
-    domain: 'Mecanismos de Doença',
-    summary: 'Aprofunda lesão celular, inflamação aguda e crónica, trombose, aterosclerose e bases moleculares das neoplasias.',
-    samplePrompt: 'Explica os eventos vasculares e celulares da inflamação aguda.',
   },
   {
     id: 'clinical_reasoning',
     name: 'Raciocínio Clínico',
+    shortName: 'Raciocínio',
+    icon: 'brain',
     domain: 'Diagnóstico Diferencial',
-    summary: 'Estrutura diagnósticos diferenciais hierarquizados, red flags e estratégias para mitigar vieses cognitivos.',
+    category: 'clinical',
+    featured: true,
+    summary: 'Organiza diferenciais hierarquizados, red flags e estratégias de decisão clínica.',
     samplePrompt: 'Organiza o diagnóstico diferencial hierarquizado de dispneia súbita no adulto.',
+  },
+  {
+    id: 'pathology',
+    name: 'Patologia',
+    shortName: 'Patologia',
+    icon: 'virus',
+    domain: 'Fisiopatologia',
+    category: 'basic',
+    summary: 'Aprofunda lesão celular, resposta inflamatória e bases das doenças sistémicas.',
+    samplePrompt: 'Resume os eventos vasculares e celulares da inflamação aguda.',
+  },
+  {
+    id: 'pharmacology',
+    name: 'Farmacologia',
+    shortName: 'Fármacos',
+    icon: 'pill',
+    domain: 'Terapêutica',
+    category: 'basic',
+    summary: 'Detalha mecanismos de acção, farmacocinética, efeitos adversos e interacções.',
+    samplePrompt: 'Compara IECA e bloqueadores dos canais de cálcio na hipertensão.',
+  },
+  {
+    id: 'clinical_skills',
+    name: 'Competências Clínicas',
+    shortName: 'Semiologia',
+    icon: 'stethoscope',
+    domain: 'Semiologia',
+    category: 'clinical',
+    summary: 'Guia a anamnese dirigida, exame físico sistematizado e sinais de alarme.',
+    samplePrompt: 'Como estruturar a anamnese perante dor torácica aguda?',
+  },
+  {
+    id: 'research',
+    name: 'Investigação Científica',
+    shortName: 'Evidência',
+    icon: 'microscope',
+    domain: 'Evidência',
+    category: 'basic',
+    summary: 'Sintetiza directrizes clínicas e literatura médica indexada na tua biblioteca.',
+    samplePrompt: 'Quais os critérios actuais da insuficiência cardíaca com FE preservada?',
+  },
+  {
+    id: 'tutor',
+    name: 'Tutor Médico',
+    shortName: 'Tutor IA',
+    icon: 'book',
+    domain: 'Didática',
+    category: 'basic',
+    summary: 'Explica mecanismos passo a passo e adapta a profundidade ao teu ano académico.',
+    samplePrompt: 'Explica o sistema renina-angiotensina-aldosterona passo a passo.',
   },
   {
     id: 'visualization_3d',
     name: 'Visualização 3D',
-    domain: 'Integração Espacial',
-    summary: 'Traduz perguntas anatómicas em comandos directos para focar órgãos e sistemas no Laboratório 3D.',
-    samplePrompt: 'Foca o coração e os grandes vasos no Laboratório 3D e explica as válvulas semilunares.',
+    shortName: 'Anatomia 3D',
+    icon: 'cube',
+    domain: 'Espaço 3D',
+    category: 'basic',
+    summary: 'Foca órgãos e sistemas directamente na cena anatómica interactiva.',
+    samplePrompt: 'Foca o coração no Laboratório 3D e explica as válvulas semilunares.',
+  },
+  {
+    id: 'obstetrics',
+    name: 'Obstetrícia',
+    shortName: 'Obstetrícia',
+    icon: 'maternal',
+    domain: 'Materno-Fetal',
+    category: 'clinical',
+    summary: 'Acompanha fisiologia gestacional, pré-natal, parto e urgências obstétricas.',
+    samplePrompt: 'Critérios de gravidade da pré-eclâmpsia e conduta inicial.',
   },
   {
     id: 'vision',
     name: 'Visão e Gestos',
-    domain: 'Análise Multimodal',
-    summary: 'Interpreta imagens médicas ou esquemas anexados pelo estudante e apoia interacção multimodal.',
-    samplePrompt: 'Analisa os achados principais desta radiografia torácica anexada para fins de estudo.',
+    shortName: 'Visão',
+    icon: 'eye',
+    domain: 'Multimodal',
+    category: 'clinical',
+    summary: 'Analisa esquemas anatómicos e imagens médicas anexadas para estudo.',
+    samplePrompt: 'Identifica os principais referenciais anatómicos desta imagem.',
   },
   {
     id: 'voice',
     name: 'Assistente de Voz',
-    domain: 'Diálogo Falado',
-    summary: 'Optimiza explicações clínicas para diálogo por voz e síntese áudio fluida em Português.',
-    samplePrompt: 'Faz uma revisão oral rápida sobre os pares cranianos motores.',
+    shortName: 'Voz Clínica',
+    icon: 'mic',
+    domain: 'Áudio Fluido',
+    category: 'clinical',
+    summary: 'Revisões orais rápidas e diálogo clínico natural em Português.',
+    samplePrompt: 'Faz uma revisão oral sobre os pares cranianos motores.',
   },
   {
     id: 'automation_memory',
     name: 'Memória e Automação',
-    domain: 'Síntese & Revisão',
-    summary: 'Consolida notas da sessão, organiza pontos-chave para revisão e preserva o contexto de estudo.',
-    samplePrompt: 'Sintetiza os três conceitos mais críticos que estudámos hoje em farmacologia renal.',
+    shortName: 'Memória',
+    icon: 'layers',
+    domain: 'Revisão',
+    category: 'clinical',
+    summary: 'Consolida notas da sessão e preserva o contexto contínuo do teu estudo.',
+    samplePrompt: 'Sintetiza os três conceitos-chave da sessão de hoje.',
   },
 ];
 
 export const LAB_3D_CONTENT = {
   eyebrow: 'Laboratório Anatómico 3D',
-  title: 'Explore o corpo humano em três dimensões.',
+  title: 'Anatomia humana em alta definição espacial.',
   description:
-    'Inspeccione modelos anatómicos tridimensionais organizados por sistema, isole estruturas com terminologia TA2, aplique planos de corte em tempo real e ligue o modelo directamente às explicações do Assistente IA.',
+    'Isole estruturas por camada, explore relações topográficas com terminologia TA2 e ligue o modelo directamente às explicações do Assistente.',
   specs: [
-    { label: '9 Sistemas do corpo humano', detail: 'Esquelético, muscular, cardiovascular, nervoso, respiratório, digestivo, urinário, endócrino e reprodutor.' },
-    { label: '12 Modelos Z-Anatomy (.glb)', detail: 'Integração anatómica tridimensional organizada por regiões e sistemas com controlo de camadas.' },
-    { label: 'Cortes anatómicos em tempo real', detail: 'Planos Axial, Sagital e Coronal ajustáveis, além de modo transparência e Raio-X.' },
-    { label: 'Ponte directa com a IA', detail: 'Seleccione um órgão ou peça ao Assistente para focar uma estrutura directamente na cena 3D.' },
+    {
+      label: '9 Sistemas',
+      detail: 'Esquelético, muscular, cardiovascular, nervoso, respiratório e visceral.',
+    },
+    {
+      label: 'Modelos 3D Interactivos',
+      detail: 'Malhas Z-Anatomy com controlo de camadas e pesquisa TA2.',
+    },
+    {
+      label: 'Cortes em Tempo Real',
+      detail: 'Planos Axial, Sagital e Coronal com modo transparência e Raio-X.',
+    },
   ],
 };
 
 export const CLINICAL_CASES_CONTENT = {
-  eyebrow: 'Casos Clínicos',
-  title: 'Desenvolva o seu raciocínio clínico.',
+  eyebrow: 'Casos Clínicos Interactivos',
+  title: 'Treina a decisão clínica com segurança.',
   description:
-    'Treine com prontuários interactivos estruturados por especialidade e grau de dificuldade. Analise sinais vitais, interrogue o paciente simulado, interprete exames e confronte a sua hipótese com preceptoria orientada por IA.',
+    'Analisa sinais vitais, conduz a anamnese simulada e valida o teu diagnóstico diferencial com preceptoria estruturada.',
   disclaimer:
-    'Aviso pedagógico: os casos clínicos da CRIZA AI são simulações educativas concebidas exclusivamente para treino académico e não substituem a avaliação, o diagnóstico ou a conduta médica profissional.',
+    'Simulações exclusivamente educativas — não substituem avaliação clínica presencial.',
   previewCases: [
     {
       specialty: 'Cardiologia',
       difficulty: 'Avançado',
       title: 'Dor torácica com elevação de ST',
-      patient: 'Homem, 58 anos · Dor opressiva há 40 minutos com irradiação para o membro superior esquerdo',
+      patient: 'Homem, 58 anos · Dor opressiva há 40 min com irradiação esquerda',
       vitals: [
-        { label: 'PA', value: '148/92 mmHg', altered: true },
+        { label: 'PA', value: '148/92', altered: true },
         { label: 'FC', value: '112 bpm', altered: true },
         { label: 'SpO₂', value: '94%', altered: true },
         { label: 'Temp', value: '36,8 °C', altered: false },
       ],
-      question: 'A dor melhora com o repouso?',
-      answer: 'Não. Mantém-se opressiva mesmo em repouso, associada a sudação fria.',
-      focus: 'ECG de 12 derivações, estratificação de risco imediata e diagnósticos diferenciais vitais.',
+      question: 'A dor alivia em repouso?',
+      answer: 'Não. Mantém-se opressiva em repouso, com sudação fria.',
+      focus: 'ECG de 12 derivações, estratificação imediata e diferenciais vitais.',
+      image: '/assets/landing/criza-lab-3d.jpg',
+      imageAlt: 'Visualização anatómica 3D do coração e grandes vasos para caso de Cardiologia',
     },
     {
       specialty: 'Pneumologia',
       difficulty: 'Intermédio',
       title: 'Dispneia e febre após viagem longa',
-      patient: 'Mulher, 34 anos · Dispneia progressiva há 3 dias, dor pleurítica direita e febre',
+      patient: 'Mulher, 34 anos · Dispneia progressiva há 3 dias e dor pleurítica',
       vitals: [
-        { label: 'PA', value: '118/76 mmHg', altered: false },
+        { label: 'PA', value: '118/76', altered: false },
         { label: 'FC', value: '104 bpm', altered: true },
         { label: 'FR', value: '26 irpm', altered: true },
         { label: 'SpO₂', value: '91%', altered: true },
       ],
-      question: 'A tosse tornou-se produtiva nas últimas horas?',
-      answer: 'Sim, expectoração amarelada e dor torácica agravada à inspiração profunda.',
-      focus: 'Avaliação da troca gasosa, leitura da consolidação lobar e exclusão de embolia pulmonar.',
+      question: 'A tosse tornou-se produtiva?',
+      answer: 'Sim, expectoração amarelada e dor agravada à inspiração.',
+      focus: 'Troca gasosa, consolidação lobar e exclusão de embolia pulmonar.',
+      image: '/assets/landing/criza-assistant-core.jpg',
+      imageAlt: 'Núcleo analítico respiratório e monitorização clínica para caso de Pneumologia',
     },
     {
       specialty: 'Neurologia',
       difficulty: 'Avançado',
       title: 'Cefaleia súbita de intensidade máxima',
-      patient: 'Homem, 45 anos · Início explosivo durante esforço físico há 90 minutos',
+      patient: 'Homem, 45 anos · Início explosivo durante esforço há 90 min',
       vitals: [
-        { label: 'PA', value: '186/108 mmHg', altered: true },
+        { label: 'PA', value: '186/108', altered: true },
         { label: 'FC', value: '96 bpm', altered: true },
         { label: 'FR', value: '20 irpm', altered: false },
         { label: 'SpO₂', value: '97%', altered: false },
       ],
-      question: 'Ocorreu aura visual prévia ou episódios semelhantes?',
-      answer: 'Não. Dor imediata e máxima desde o primeiro segundo, acompanhada de vómitos.',
-      focus: 'Reconhecimento de sinais de alarme neurológicos, interpretação de angio-TC e conduta urgente.',
+      question: 'Houve aura visual prévia?',
+      answer: 'Não. Dor máxima imediata desde o início, com vómitos.',
+      focus: 'Red flags neurológicos, angio-TC urgente e conduta inicial.',
+      image: '/assets/landing/criza-hero-core.jpg',
+      imageAlt: 'Visualização neural em alta definição para caso de Neurologia',
     },
-  ],
-};
-
-export const ACADEMY_CONTENT = {
-  eyebrow: 'Academia Médica',
-  title: 'Aprender. Praticar. Evoluir.',
-  description:
-    'Percursos de estudo estruturados que ligam a teoria essencial à prática interactiva e ao Laboratório 3D.',
-  tracks: [
-    { name: 'Anatomia & Fisiologia', level: 'Fundamental', detail: 'Sistemas cardiovascular, respiratório e nervoso central com ligação ao Lab 3D.' },
-    { name: 'Farmacologia Clínica', level: 'Intermédio', detail: 'Beta-lactâmicos, farmacocinética essencial e terapêutica anti-hipertensora.' },
-    { name: 'Semiologia Médica', level: 'Intermédio', detail: 'Anamnese dirigida, exame cardiovascular e sinais vitais de alarme.' },
-    { name: 'Patologia', level: 'Avançado', detail: 'Inflamação aguda e crónica, neoplasias e aterosclerose.' },
-    { name: 'Obstetrícia', level: 'Intermédio', detail: 'Vigilância pré-natal, trabalho de parto normal e pré-eclâmpsia.' },
-    { name: 'Raciocínio Clínico', level: 'Avançado', detail: 'Método hipotético-dedutivo, diferenciais hierarquizados e vieses cognitivos.' },
-  ],
-  tools: [
-    'Módulos com objectivos e síntese clínica',
-    'Flashcards de revisão activa',
-    'Quizzes por tema com feedback imediato',
-    'Plano de estudo pessoal e registo de progresso',
   ],
 };
 
 export const LIBRARY_CONTENT = {
-  eyebrow: 'Biblioteca Médica & RAG',
-  title: 'O conhecimento que precisa, num só lugar.',
+  eyebrow: 'Biblioteca RAG',
+  title: 'Os teus apontamentos ligados aos agentes.',
   description:
-    'Organize os seus materiais de estudo médicos num repositório pesquisável ligado directamente aos agentes da plataforma. Carregue apontamentos, artigos em PDF ou textos clínicos para fundamentar as respostas do Assistente.',
-  capabilities: [
-    {
-      title: 'Indexação por especialidade ou Base Global',
-      body: 'Associe documentos a um agente específico (como Farmacologia ou Patologia) ou disponibilize-os para toda a equipa multiagente.',
-    },
-    {
-      title: 'Carregamento de PDFs e notas clínicas',
-      body: 'Importe ficheiros PDF ou trechos de texto para construir a sua própria base de consulta contextualizada.',
-    },
-    {
-      title: 'Pesquisa e resumos executivos',
-      body: 'Filtre documentos por área, consulte trechos indexados e gere sínteses estruturadas com apoio da IA.',
-    },
+    'Carrega artigos em PDF ou notas clínicas e pesquisa com citações directas por especialidade.',
+  highlights: [
+    'Indexação por especialidade ou base global',
+    'Leitura instantânea de PDFs e notas clínicas',
+    'Respostas fundamentadas com citação de fonte',
   ],
+  mockupDocs: [
+    { title: 'Diretrizes ESC Insuficiência Cardíaca.pdf', scope: 'Cardiologia · 42 excertos', match: '98%' },
+    { title: 'Farmacologia Renal & Anti-hipertensores.md', scope: 'Farmacologia · 19 excertos', match: '94%' },
+    { title: 'Atlas Mediastino & Nervo Vago.pdf', scope: 'Anatomia · 27 excertos', match: '91%' },
+  ],
+  mockupQuery: 'Critérios diagnósticos de IC com fração de ejeção preservada',
 };
 
-export const ASSISTANT_CONTENT = {
-  eyebrow: 'Assistente Inteligente',
-  title: 'O seu espaço de aprendizagem inteligente.',
+export const ACADEMY_CONTENT = {
+  eyebrow: 'Academia Médica',
+  title: 'Aprender, rever e medir evolução.',
   description:
-    'Converse com o Coordenador Clínico ou seleccione directamente qualquer um dos 12 especialistas médicos. Alterne entre escrita e voz, anexe exames ou documentos PDF e retome o seu histórico organizado por datas.',
-  features: [
-    'Comunicação em tempo real por texto e voz com síntese áudio em Português',
-    'Selecção directa do Coordenador Clínico ou de cada um dos 12 especialistas',
-    'Respostas fundamentadas nos documentos indexados na sua Biblioteca (RAG)',
-    'Histórico persistente de sessões clínicas e anexo de imagens ou PDFs de estudo',
+    'Trilhas modulares por disciplina com flashcards de repetição activa e quizzes com feedback clínico imediato.',
+  tracks: [
+    { name: 'Anatomia & Fisiologia', level: 'Fundamental', progress: 84, modules: '12 módulos' },
+    { name: 'Farmacologia Clínica', level: 'Intermédio', progress: 68, modules: '9 módulos' },
+    { name: 'Semiologia & Raciocínio', level: 'Avançado', progress: 52, modules: '10 módulos' },
+  ],
+  pillars: [
+    'Sínteses orientadas a exame',
+    'Flashcards de revisão activa',
+    'Quizzes comentados por tema',
+    'Registo contínuo de domínio',
   ],
 };
 
 export const HOW_IT_WORKS_STEPS = [
   {
-    step: '01',
-    title: 'Crie a sua conta',
-    body: 'Registe-se em segundos com o seu e-mail académico ou acesso rápido e aceda ao seu espaço pessoal.',
+    step: '01.',
+    title: 'Cria a tua conta',
+    body: 'Registo rápido com e-mail académico ou acesso Google.',
   },
   {
-    step: '02',
-    title: 'Configure o seu perfil',
-    body: 'Complete o onboarding em seis etapas para adaptar especialidades, nível académico, objectivos e preferências de voz.',
+    step: '02.',
+    title: 'Define o teu perfil',
+    body: 'Ajusta ano, disciplinas prioritárias e tom do assistente.',
   },
   {
-    step: '03',
-    title: 'Explore a plataforma',
-    body: 'Navegue entre o Assistente multiagente, o Laboratório 3D, os Casos Clínicos, a Academia e a sua Biblioteca RAG.',
+    step: '03.',
+    title: 'Explora em 3D e IA',
+    body: 'Alterna entre agentes, anatomia interactiva e biblioteca RAG.',
   },
   {
-    step: '04',
-    title: 'Desenvolva os seus conhecimentos',
-    body: 'Consolide o raciocínio clínico com quizzes, flashcards, simulações e sessões contínuas ajustadas ao seu percurso.',
-  },
-];
-
-export const TARGET_AUDIENCE = [
-  {
-    tag: 'Formação pré-graduada',
-    title: 'Estudantes de Medicina',
-    description:
-      'Para quem precisa de integrar anatomia, fisiopatologia, semiologia e farmacologia desde os anos básicos até aos estágios clínicos.',
-  },
-  {
-    tag: 'Ciências biomédicas e saúde',
-    title: 'Estudantes das Ciências da Saúde',
-    description:
-      'Apoio estruturado para estudantes de Enfermagem, Farmácia, Fisioterapia e Ciências Biomédicas que procuram clareza anatómica e clínica.',
-  },
-  {
-    tag: 'Estudo contínuo',
-    title: 'Utilizadores interessados no conhecimento médico',
-    description:
-      'Para quem deseja explorar o corpo humano em 3D e aprofundar conceitos científicos num ambiente organizado e pedagógico.',
+    step: '04.',
+    title: 'Consolida na prática',
+    body: 'Treina casos clínicos, quizzes e flashcards ao teu ritmo.',
   },
 ];
 
@@ -315,42 +309,27 @@ export const FAQ_ITEMS = [
   {
     question: 'O que é a CRIZA AI?',
     answer:
-      'A CRIZA AI é uma plataforma web de aprendizagem médica inteligente que reúne um Assistente multiagente com 12 especialidades e um Coordenador Clínico, Laboratório Anatómico 3D, Casos Clínicos simulados, Academia com trilhas de estudo e uma Biblioteca documental com pesquisa RAG.',
+      'Uma plataforma de aprendizagem médica que integra um Assistente multiagente com 12 especialidades, Laboratório Anatómico 3D, Casos Clínicos simulados, Academia e Biblioteca RAG.',
   },
   {
-    question: 'Para quem foi criada a plataforma?',
+    question: 'Como funciona o Coordenador Clínico?',
     answer:
-      'Foi concebida principalmente para estudantes de Medicina e das Ciências da Saúde em diferentes fases do percurso académico, bem como para utilizadores que pretendam estudar anatomia, fisiologia e conceitos médicos de forma estruturada.',
+      'Analisa a tua questão, delega subtarefas aos especialistas relevantes em paralelo e devolve uma síntese clara — ou podes consultar qualquer agente directamente.',
   },
   {
-    question: 'Como funcionam os agentes especializados?',
+    question: 'O Laboratório 3D corre no navegador?',
     answer:
-      'Quando coloca uma questão ao Assistente, pode falar com o Coordenador Clínico — que analisa a pergunta, delega subtarefas aos especialistas relevantes (como Anatomia, Farmacologia, Patologia ou Raciocínio Clínico) e sintetiza a resposta — ou seleccionar directamente qualquer um dos 12 agentes.',
+      'Sim. Funciona directamente no browser com modelos Z-Anatomy de 9 sistemas, controlo de camadas, transparência, cortes em tempo real e pesquisa TA2.',
   },
   {
-    question: 'O Laboratório 3D funciona no navegador?',
+    question: 'Posso carregar os meus PDFs de estudo?',
     answer:
-      'Sim. O Laboratório Anatómico 3D corre directamente no navegador, com modelos anatómicos Z-Anatomy organizados por 9 sistemas, controlo de visibilidade, transparência/Raio-X, cortes em tempo real (Axial, Sagital e Coronal), pesquisa TA2 e ligação directa ao Assistente.',
+      'Sim. A Biblioteca RAG indexa ficheiros PDF e notas clínicas para fundamentar as respostas dos agentes com excertos das tuas fontes.',
   },
   {
-    question: 'Posso utilizar a plataforma por voz e por texto?',
+    question: 'Os casos clínicos substituem prática médica?',
     answer:
-      'Sim. O Assistente suporta escrita em chat em tempo real, ditado por voz, leitura áudio das respostas em Português e anexo de imagens ou ficheiros PDF para discussão pedagógica.',
-  },
-  {
-    question: 'Os casos clínicos substituem orientação médica real?',
-    answer:
-      'Não. Todos os casos clínicos, explicações dos agentes e conteúdos da plataforma têm finalidade exclusivamente educativa e de treino do raciocínio clínico. Nunca substituem avaliação, diagnóstico ou prescrição por um profissional de saúde habilitado.',
-  },
-  {
-    question: 'Como funciona a personalização do meu perfil?',
-    answer:
-      'Após criar conta, um fluxo de onboarding em seis etapas recolhe o seu curso, ano académico, disciplinas prioritárias, nível de confiança, objectivos e preferências do assistente, adaptando o seu perfil e contexto de estudo em toda a plataforma.',
-  },
-  {
-    question: 'Como posso começar a utilizar a CRIZA AI?',
-    answer:
-      'Basta seleccionar «Começar gratuitamente» ou «Criar conta», concluir o registo e preencher o onboarding inicial para desbloquear o painel principal e todas as áreas de estudo.',
+      'Não. Todas as simulações e respostas têm finalidade estritamente educativa e não substituem avaliação clínica presencial.',
   },
 ];
 
@@ -359,16 +338,16 @@ export const LEGAL_CONTENT = {
     title: 'Política de Privacidade',
     sections: [
       {
-        heading: 'Dados de conta e personalização académica',
-        text: 'A CRIZA AI recolhe apenas as informações fornecidas por si no registo e no onboarding académico (como nome, instituição, curso, ano de estudo e preferências de aprendizagem) para personalizar a experiência de estudo.',
+        heading: 'Dados de conta e perfil académico',
+        text: 'A CRIZA AI utiliza apenas os dados fornecidos no registo e onboarding para personalizar a tua experiência de estudo.',
       },
       {
-        heading: 'Documentos e histórico de sessões',
-        text: 'Os ficheiros PDF, notas carregadas na Biblioteca e conversas com o Assistente são utilizados exclusivamente para contextualizar as suas sessões de estudo dentro da plataforma.',
+        heading: 'Documentos e sessões',
+        text: 'Os ficheiros carregados na Biblioteca e o histórico de conversas servem exclusivamente para contextualizar as sessões dentro da plataforma.',
       },
       {
         heading: 'Controlo pelo utilizador',
-        text: 'Pode consultar, editar ou actualizar os seus dados de perfil e remover documentos indexados directamente na sua conta a qualquer momento.',
+        text: 'Podes editar o teu perfil e remover documentos indexados a qualquer momento.',
       },
     ],
   },
@@ -376,16 +355,12 @@ export const LEGAL_CONTENT = {
     title: 'Termos de Utilização',
     sections: [
       {
-        heading: 'Finalidade exclusivamente educativa',
-        text: 'A CRIZA AI destina-se exclusivamente ao apoio ao estudo médico, revisão académica e treino de raciocínio clínico simulado. Não constitui dispositivo médico nem presta aconselhamento clínico a doentes.',
+        heading: 'Finalidade educativa',
+        text: 'A CRIZA AI destina-se ao estudo médico, revisão académica e treino simulado, não constituindo dispositivo médico.',
       },
       {
-        heading: 'Responsabilidade na prática clínica',
-        text: 'Nenhuma simulação, resumo ou resposta gerada por Inteligência Artificial substitui o julgamento clínico presencial, protocolos institucionais vigentes ou orientação por médicos e profissionais de saúde credenciados.',
-      },
-      {
-        heading: 'Utilização adequada da conta',
-        text: 'Os utilizadores comprometem-se a utilizar a plataforma de forma ética, respeitando direitos de autor ao carregar materiais de estudo pessoais na Biblioteca.',
+        heading: 'Responsabilidade clínica',
+        text: 'Nenhuma resposta gerada por IA substitui julgamento clínico presencial ou orientação por profissionais de saúde habilitados.',
       },
     ],
   },

@@ -139,6 +139,10 @@
 @media (max-width: 620px) {
   .pr-metrics { grid-template-columns: 1fr; }
   .pr-achievements { grid-template-columns: 1fr; }
+  .pr-hero { min-height: auto; padding: 1.15rem; }
+  .pr-hero__visual { display: none; }
+  .pr-panel__head { flex-wrap: wrap; }
+  .pr-modal__dialog { max-height: 88dvh; overflow-y: auto; }
 }
 @media (prefers-reduced-motion: reduce) {
   .pr-page *, .pr-page *::before, .pr-page *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }

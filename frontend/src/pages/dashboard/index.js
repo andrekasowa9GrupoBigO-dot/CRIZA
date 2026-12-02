@@ -9,7 +9,11 @@ import { getClinicalSummary } from '../../stores/progress/clinicalProgressStore.
 import { getDisplayName } from '../../services/api/authService.js';
 
 const TOTAL_AGENTS = AGENT_OPTIONS.length;
-const EXAMPLE_PROMPT = 'Explique a fisiologia do coração ou mostre a anatomia do fígado';
+const HERO_PROMPTS = [
+  { label: 'Fisiologia do coração', prompt: 'Explique a fisiologia do coração e o ciclo cardíaco' },
+  { label: 'Anatomia do fígado em 3D', prompt: 'Mostre a anatomia do fígado no Laboratório 3D' },
+  { label: 'Sinais de alerta na pneumonia', prompt: 'Quais são os sinais de alerta numa pneumonia?' },
+];
 const FALLBACK_PROMPTS = [
   'Explique a fisiologia do coração em linguagem simples',
   'Mostre a anatomia do fígado no Laboratório 3D',
@@ -103,28 +107,60 @@ export default function renderDashboard(rootElement) {
   rootElement.innerHTML = `
     <div class="page dashboard-page criza-dashboard">
       <section class="holo-hero" aria-labelledby="holo-hero-title">
+        <div class="holo-hero__backdrop" aria-hidden="true">
+          ${heroEcg.replace('class="holo-ecg"', 'class="holo-ecg holo-ecg--ambient"')}
+        </div>
         <div class="holo-hero__content">
-          <h1 id="holo-hero-title">Olá, <span class="holo-accent" data-hero-name>${escapeHtml(getDisplayName())}!</span></h1>
-          <p class="holo-hero__subtitle">Bem-vindo ao CRIZA AI — O seu centro de estudo médico inteligente.</p>
-          <div class="holo-status" data-hero-status><span data-hero-status-text>● A verificar a plataforma…</span></div>
-          ${heroEcg.replace('class="holo-ecg"', 'class="holo-ecg holo-ecg--hero"')}
+          <div class="holo-status" data-hero-status>
+            <span class="holo-status__dot" aria-hidden="true"></span>
+            <span data-hero-status-text>A verificar a plataforma…</span>
+          </div>
+          <h1 id="holo-hero-title">Olá, <span class="holo-accent" data-hero-name>${escapeHtml(getDisplayName())}</span></h1>
+          <p class="holo-hero__subtitle">O seu espaço inteligente para estudar medicina, explorar anatomia 3D e discutir casos clínicos.</p>
           <form class="holo-ask" data-ask-form>
             <button class="holo-ask__voice" type="button" data-voice-shortcut aria-label="Atalho de voz" title="Falar com o Assistente CRIZA">
               <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4M8 21h8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
             </button>
-            <input type="text" name="question" autocomplete="off" placeholder="Perguntar ao Assistente CRIZA..." aria-label="Perguntar ao Assistente CRIZA" />
-            <button class="holo-ask__submit" type="submit" aria-label="Enviar pergunta">→</button>
+            <input type="text" name="question" autocomplete="off" placeholder="Perguntar ao Assistente CRIZA…" aria-label="Perguntar ao Assistente CRIZA" />
+            <button class="holo-ask__submit" type="submit" aria-label="Enviar pergunta">
+              <span>Perguntar</span>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
           </form>
-          <button class="holo-suggestion" type="button" data-prompt="${escapeHtml(EXAMPLE_PROMPT)}">⚡ Exemplo: ${escapeHtml(EXAMPLE_PROMPT)}</button>
-        </div>
-        <div class="holo-hero__visual">
-          <div class="holo-figure">
-            <div class="holo-figure__halo"></div>
-            <div class="criza-brand-lockup criza-brand-lockup--lg holo-logo"><img class="criza-brand-lockup__img" src="/criza-logo.png" alt="Logótipo CRIZA AI" /><span class="criza-brand-lockup__name">CRIZA <span>AI</span></span></div>
-            <div class="holo-figure__ring holo-figure__ring--one"></div>
-            <div class="holo-figure__ring holo-figure__ring--two"></div>
+          <div class="holo-prompts" aria-label="Sugestões rápidas">
+            <span class="holo-prompts__label">Experimente:</span>
+            ${HERO_PROMPTS.map((item) => `
+              <button class="holo-prompt-chip" type="button" data-prompt="${escapeHtml(item.prompt)}">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                <span>${escapeHtml(item.label)}</span>
+              </button>`).join('')}
           </div>
-          <p class="holo-motto">ESTUDE <span>•</span> APRENDA <span>•</span> EVOLUA COM CRIZA</p>
+        </div>
+        <div class="holo-hero__visual" aria-hidden="true">
+          <div class="holo-core">
+            <div class="holo-core__glow"></div>
+            <svg class="holo-core__orbit" viewBox="0 0 280 280">
+              <defs>
+                <linearGradient id="holoOrbitGrad" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stop-color="#5eead4" stop-opacity="0.55" />
+                  <stop offset="50%" stop-color="#14b8a6" stop-opacity="0.14" />
+                  <stop offset="100%" stop-color="#2dd4bf" stop-opacity="0.5" />
+                </linearGradient>
+              </defs>
+              <circle cx="140" cy="140" r="126" fill="none" stroke="url(#holoOrbitGrad)" stroke-width="1" stroke-dasharray="4 8" />
+              <circle cx="140" cy="140" r="100" fill="none" stroke="rgba(20, 184, 166, 0.22)" stroke-width="1" />
+              <circle cx="140" cy="14" r="3" fill="#5eead4" />
+              <circle cx="240" cy="140" r="2.5" fill="#14b8a6" opacity="0.8" />
+              <circle cx="140" cy="240" r="2.5" fill="#5eead4" opacity="0.7" />
+            </svg>
+            <div class="holo-core__emblem">
+              <img class="holo-core__logo" src="/criza-logo.png" alt="Logótipo CRIZA AI" />
+            </div>
+          </div>
+          <div class="holo-core__brand">
+            <span class="holo-core__wordmark">CRIZA <span>AI</span></span>
+            <p class="holo-motto">Estude <span>·</span> Aprenda <span>·</span> Evolua</p>
+          </div>
         </div>
       </section>
 
@@ -270,10 +306,10 @@ export default function renderDashboard(rootElement) {
   });
 
   getHealth().then(() => {
-    statusText.textContent = `● Plataforma Ativa • ${TOTAL_AGENTS} Especialidades Médicas`;
+    statusText.textContent = `Plataforma Ativa · ${TOTAL_AGENTS} Especialidades Médicas`;
     statusElement.classList.add('is-online');
   }).catch(() => {
-    statusText.textContent = '● Plataforma Indisponível • 0 Especialidades Médicas';
+    statusText.textContent = 'Plataforma Indisponível · Modo Offline';
     statusElement.classList.add('is-offline');
   });
 
